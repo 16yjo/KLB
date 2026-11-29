@@ -357,8 +357,7 @@ fun CollectionAuthorLine(
 }
 
 /**
- * A list's search field in place of its top bar: back and ✕ both close it. Focused as it opens,
- * so the keyboard is up without a second tap.
+ * A list's search field in place of its top bar: back and ✕ both close it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -369,12 +368,14 @@ fun CollectionSearchRow(
     modifier: Modifier = Modifier,
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         RippleIconButton(imageVector = LimusicIcons.ArrowBackIosNew, tint = ink, onClick = onClose)
         SearchBar(
-            modifier = Modifier.height(50.dp).padding(horizontal = 12.dp).weight(1f),
+            modifier = Modifier.height(50.dp).padding(horizontal = 12.dp).weight(1f).focusRequester(focusRequester),
             colors = SearchBarDefaults.colors().copy(containerColor = Color.Transparent),
             inputField = {
                 CompositionLocalProvider(LocalTextStyle provides typo().bodySmall) {
@@ -385,7 +386,6 @@ fun CollectionSearchRow(
                         expanded = false,
                         onExpandedChange = {},
                         placeholder = { Text(stringResource(Res.string.search), style = typo().bodyMedium) },
-                        modifier = Modifier.focusRequester(focus),
                     )
                 }
             },
