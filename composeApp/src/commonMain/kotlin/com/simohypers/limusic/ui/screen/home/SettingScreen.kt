@@ -296,6 +296,8 @@ import limusic.composeapp.generated.resources.original_audio
 import limusic.composeapp.generated.resources.other_app
 import limusic.composeapp.generated.resources.play_explicit_content
 import limusic.composeapp.generated.resources.play_explicit_content_description
+import limusic.composeapp.generated.resources.library_search_keep_filter
+import limusic.composeapp.generated.resources.library_search_keep_filter_description
 import limusic.composeapp.generated.resources.play_video_for_video_track_instead_of_audio_only
 import limusic.composeapp.generated.resources.playback
 import limusic.composeapp.generated.resources.player_cache
@@ -477,6 +479,7 @@ fun SettingScreen(
     val radioAudioOnly by remember { viewModel.radioAudioOnly.map { it == TRUE } }.collectAsStateWithLifecycle(initialValue = false)
     val videoQuality by viewModel.videoQuality.collectAsStateWithLifecycle()
     val sendData by remember { viewModel.sendBackToGoogle.map { it == TRUE } }.collectAsStateWithLifecycle(initialValue = false)
+    val librarySearchKeepFilter by remember { viewModel.librarySearchKeepFilter.map { it == TRUE } }.collectAsStateWithLifecycle(initialValue = true)
     val normalizeVolume by remember { viewModel.normalizeVolume.map { it == TRUE } }.collectAsStateWithLifecycle(initialValue = false)
     val skipSilent by remember { viewModel.skipSilent.map { it == TRUE } }.collectAsStateWithLifecycle(initialValue = false)
     val savePlaybackState by remember { viewModel.savedPlaybackState.map { it == TRUE } }.collectAsStateWithLifecycle(initialValue = false)
@@ -752,6 +755,12 @@ fun SettingScreen(
                                 title = stringResource(Res.string.keep_your_youtube_playlist_offline),
                                 subtitle = stringResource(Res.string.keep_your_youtube_playlist_offline_description),
                                 switch = (keepYoutubePlaylistOffline to { viewModel.setKeepYouTubePlaylistOffline(it) }),
+                            )
+                            SettingItem(
+                                title = stringResource(Res.string.library_search_keep_filter),
+                                subtitle = stringResource(Res.string.library_search_keep_filter_description),
+                                smallSubtitle = true,
+                                switch = (librarySearchKeepFilter to { viewModel.setLibrarySearchKeepFilter(it) }),
                             )
                             /*
                             SettingItem(

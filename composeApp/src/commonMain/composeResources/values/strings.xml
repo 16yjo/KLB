@@ -1084,4 +1084,6 @@
     <string name="account_check_failed">Couldn't reach YouTube to check that account. Try again in a bit.</string>
     <string name="proxy_saved_restart_to_apply">Proxy saved, restart to apply</string>
     <string name="drag_to_reorder">Drag to reorder</string>
+    <string name="library_search_keep_filter">Keep current filter in library search</string>
+    <string name="library_search_keep_filter_description">Automatically open search with the library tab/filter active where search was opened.</string>
 </resources>

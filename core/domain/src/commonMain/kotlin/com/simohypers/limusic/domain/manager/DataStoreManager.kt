@@ -356,6 +356,10 @@ interface DataStoreManager {
 
     suspend fun setNowPlayingStyle(style: String)
 
+    val librarySearchKeepFilter: Flow<String>
+
+    suspend fun setLibrarySearchKeepFilter(keep: Boolean)
+
     /**
      * Which languages get a Latin-script reading shown for their lyrics, as a comma-separated list
      * of [com.simohypers.limusic.lyrics.romanization.RomanizationLanguage] NAMES — empty string means the

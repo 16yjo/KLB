@@ -438,19 +438,14 @@ class LibraryViewModel(
         _songs.value = LocalResource.Loading()
         songsContinuation = null
         viewModelScope.launch {
-            val localLiked = songRepository.getLikedSongs().first().map { it.toTrack() }
             if (!signedIn()) {
-                _songs.value = LocalResource.Success(localLiked)
+                _songs.value = LocalResource.Success(songRepository.getLikedSongs().first().map { it.toTrack() })
                 return@launch
             }
             val page = songRepository.getLibrarySongs(null)
             songsContinuation = page?.second
-            val ytSongs = page?.first.orEmpty()
-            val combined = (localLiked + ytSongs).distinctBy { it.videoId }
-            _songs.value = LocalResource.Success(combined)
-            if (page == null && combined.isEmpty()) {
-                reloadWhenOnline({ _songs.value is LocalResource.Error }) { getSongs() }
-            }
+            _songs.value = page?.let { LocalResource.Success(it.first.distinctBy { track -> track.videoId }) } ?: LocalResource.Error("")
+            if (page == null) reloadWhenOnline({ _songs.value is LocalResource.Error }) { getSongs() }
         }
     }
 
