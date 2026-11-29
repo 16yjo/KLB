@@ -38,14 +38,18 @@ import com.simohypers.limusic.kotlinytmusicscraper.parser.getPlaylistShuffleEndp
 import com.simohypers.limusic.kotlinytmusicscraper.parser.params
 import com.simohypers.limusic.kotlinytmusicscraper.parser.playlistSortMenu
 import com.simohypers.limusic.logger.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.lastOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
 
@@ -55,6 +59,26 @@ internal class PlaylistRepositoryImpl(
     private val youTube: YouTube,
     private val librarySync: LibrarySync,
 ) : PlaylistRepository {
+    // YouTube omits PAplaylist_collaborate before another contributor joins (and can omit the
+    // editable header on owned collaborative playlists), so we remember local toggles per playlist
+    // and guard against an older in-flight browse response clearing a newer enable.
+    private val collabLock = Mutex()
+    private val collabGenerations = mutableMapOf<String, Long>()
+
+    private fun collabKey(bareId: String) = "playlist_collab_$bareId"
+
+    private suspend fun readCollabMarker(bareId: String): Boolean =
+        dataStoreManager.getString(collabKey(bareId)).firstOrNull() == "1"
+
+    private suspend fun writeCollabMarker(
+        bareId: String,
+        enabled: Boolean,
+    ) {
+        collabLock.withLock {
+            collabGenerations[bareId] = (collabGenerations[bareId] ?: 0L) + 1L
+            dataStoreManager.putString(collabKey(bareId), if (enabled) "1" else "")
+        }
+    }
     override fun getAllPlaylists(limit: Int): Flow<List<PlaylistEntity>> =
         flow {
             emit(localDataSource.getAllPlaylists(limit))
@@ -475,6 +499,8 @@ internal class PlaylistRepositoryImpl(
                     } else {
                         playlistId
                     }
+                val bareId = playlistId.removePrefix("VL")
+                val genBefore = collabLock.withLock { collabGenerations[bareId] ?: 0L }
                 Logger.d("getPlaylistData", "playlist id: $id")
                 youTube
                     .customQuery(browseId = id, params = sort?.params(desc), setLogin = true)
@@ -568,6 +594,26 @@ internal class PlaylistRepositoryImpl(
                                 ?.buttons
                                 .savedToLibrary()
                         try {
+                            val genChanged =
+                                collabLock.withLock {
+                                    val currentGen = collabGenerations[bareId] ?: 0L
+                                    if (privacy == "PRIVATE" && currentGen == genBefore) {
+                                        dataStoreManager.putString(collabKey(bareId), "")
+                                    }
+                                    currentGen != genBefore
+                                }
+                            val localCollab =
+                                if (privacy == "PRIVATE" && !genChanged) {
+                                    false
+                                } else {
+                                    readCollabMarker(bareId)
+                                }
+                            val effectivePrivacy =
+                                if (privacy == "PRIVATE" && genChanged && localCollab) {
+                                    "UNLISTED"
+                                } else {
+                                    privacy
+                                }
                             parsePlaylistData(header, data ?: emptyList(), playlistId, viewString)?.let { playlist ->
                                 librarySync.adoptLikes(playlist.tracks + listContent)
                                 emit(
@@ -581,10 +627,11 @@ internal class PlaylistRepositoryImpl(
                                                 trackCount = (playlist.trackCount + listContent.size),
                                                 shuffleEndpoint = shuffleEndpoint?.toYouTubeWatchEndpoint(),
                                                 radioEndpoint = radioEndpoint?.toYouTubeWatchEndpoint(),
-                                                privacy = privacy ?: playlist.privacy,
-                                                owned = editableHeader != null,
+                                                privacy = effectivePrivacy ?: playlist.privacy,
+                                                owned = editableHeader != null || localCollab,
                                                 saved = saved,
                                                 sortMenu = shelf?.header?.playlistSortMenu(),
+                                                collaborative = playlist.collaborative || localCollab,
                                             ),
                                             continueParam,
                                         ),
@@ -831,9 +878,90 @@ internal class PlaylistRepositoryImpl(
                     }
                 }
             result
-                .onSuccess { emit(Resource.Success("")) }
+                .onSuccess {
+                    if (privacy == "PRIVATE") {
+                        writeCollabMarker(playlistId.removePrefix("VL"), false)
+                    }
+                    emit(Resource.Success(""))
+                }
                 .onFailure { emit(Resource.Error<String>(it.message ?: "Unknown error")) }
         }.flowOn(Dispatchers.IO)
+
+    private suspend fun restorePrivate(playlistId: String): Boolean =
+        youTube
+            .editPlaylist(playlistId, privacy = "PRIVATE")
+            .mapCatching { status -> check(status in 200..299) { "HTTP $status" } }
+            .isSuccess
+
+    override suspend fun setPlaylistCollaboration(
+        playlistId: String,
+        enabled: Boolean,
+        makeUnlisted: Boolean,
+        rotating: Boolean,
+    ): Resource<String> =
+        withContext(Dispatchers.IO) {
+            val bare = playlistId.removePrefix("VL")
+            if (enabled) {
+                if (makeUnlisted) {
+                    val unlistedResult =
+                        youTube
+                            .editPlaylist(playlistId, privacy = "UNLISTED")
+                            .mapCatching { status -> check(status in 200..299) { "HTTP $status" } }
+                    unlistedResult.onFailure { error ->
+                        val restored = withContext(NonCancellable) { restorePrivate(playlistId) }
+                        if (error is CancellationException) throw error
+                        val baseError = error.message ?: "Unknown error"
+                        return@withContext Resource.Error(
+                            if (restored) {
+                                baseError
+                            } else {
+                                "$baseError (failed to restore private visibility; playlist may remain unlisted)"
+                            },
+                        )
+                    }
+                }
+                try {
+                    youTube
+                        .enablePlaylistCollaboration(
+                            playlistId,
+                            waitForPrivacy = makeUnlisted,
+                            rotating = rotating,
+                        ).fold(
+                            onSuccess = { link ->
+                                writeCollabMarker(bare, true)
+                                Resource.Success(link)
+                            },
+                            onFailure = { error ->
+                                val baseError = error.message ?: "Unknown error"
+                                if (makeUnlisted && !withContext(NonCancellable) { restorePrivate(playlistId) }) {
+                                    Resource.Error(
+                                        "$baseError (failed to restore private visibility; playlist may remain unlisted)",
+                                    )
+                                } else {
+                                    Resource.Error(baseError)
+                                }
+                            },
+                        )
+                } catch (ce: CancellationException) {
+                    if (makeUnlisted) {
+                        withContext(NonCancellable) { restorePrivate(playlistId) }
+                    }
+                    throw ce
+                }
+            } else {
+                youTube
+                    .disablePlaylistCollaboration(playlistId)
+                    .fold(
+                        onSuccess = {
+                            writeCollabMarker(bare, false)
+                            Resource.Success("")
+                        },
+                        onFailure = { error ->
+                            Resource.Error(error.message ?: "Unknown error")
+                        },
+                    )
+            }
+        }
 
     override suspend fun setPlaylistSort(
         playlistId: String,
@@ -874,6 +1002,7 @@ internal class PlaylistRepositoryImpl(
             listOf(bare, "VL$bare").forEach { id ->
                 localDataSource.getLocalPlaylistByYoutubePlaylistId(id)?.let { localDataSource.deleteLocalPlaylist(it.id) }
             }
+            writeCollabMarker(bare, false)
             emit(Resource.Success(""))
         }.flowOn(Dispatchers.IO)
 

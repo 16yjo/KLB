@@ -17,6 +17,8 @@ data class PlaylistState(
     val privacy: String? = null,
     val owned: Boolean = false,
     val authorThumbnail: String? = null,
+    val authorThumbnails: List<String> = emptyList(),
     /** YouTube's own wording, e.g. "3+ hours"; empty when the header had none. */
     val duration: String = "",
+    val collaborative: Boolean = false,
 )

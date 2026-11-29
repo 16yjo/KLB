@@ -25,5 +25,7 @@ data class PlaylistBrowse(
     val saved: Boolean? = null,
     /** The author's round picture: the header's strapline thumbnail or its facepile. */
     val authorThumbnail: String? = null,
+    val authorThumbnails: List<String> = emptyList(),
     val sortMenu: PlaylistSortMenu? = null,
+    val collaborative: Boolean = false,
 )

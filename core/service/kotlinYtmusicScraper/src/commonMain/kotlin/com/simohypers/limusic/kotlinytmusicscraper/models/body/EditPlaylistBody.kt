@@ -25,6 +25,8 @@ data class EditPlaylistBody(
         // Set only by ACTION_SET_CUSTOM_THUMBNAIL; the blob comes from the two-step upload in
         // Ytmusic.uploadPlaylistCustomThumbnail.
         val addedCustomThumbnail: AddedCustomThumbnail? = null,
+        // Set only by ACTION_SET_CLOSED_TO_CONTRIBUTIONS when turning collaboration off.
+        val closedToContributions: Boolean? = null,
     )
 
     /**

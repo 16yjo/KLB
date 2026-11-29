@@ -59,6 +59,9 @@ data class SongItem(
     val counterpartSegments: List<TwinSegment> = emptyList(),
     /** "53M plays", from an artist page's top songs; null everywhere else. */
     val playCount: String? = null,
+    val addedBy: String? = null,
+    val addedByAvatars: List<String> = emptyList(),
+    val removableFromPlaylist: Boolean = false,
 ) : YTItem() {
     override val shareLink: String
         get() = "https://music.youtube.com/watch?v=$id"

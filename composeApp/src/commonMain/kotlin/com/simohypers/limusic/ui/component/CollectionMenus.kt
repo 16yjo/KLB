@@ -91,7 +91,9 @@ fun PlaylistMenu(
     var saveTracks by remember { mutableStateOf<List<Track>?>(null) }
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    if (!menu && !fetching && saveTracks == null && !editing && !deleting) LaunchedEffect(Unit) { onClose() }
+    var collabChanged by remember { mutableStateOf(false) }
+    var collabBusy by remember { mutableStateOf(false) }
+    if (!menu && !fetching && saveTracks == null && !editing && !deleting && !collabBusy) LaunchedEffect(Unit) { onClose() }
 
     // Liked Music (LM) is a playlist YouTube fills from ratings: no edit, no delete.
     val own = (data.owned || isYourYouTubePlaylist) && !data.isRadio && data.id.removePrefix("VL") != "LM"
@@ -133,11 +135,35 @@ fun PlaylistMenu(
             description = loaded.description.orEmpty(),
             privacy = loaded.privacy ?: "PRIVATE",
             thumbnail = loaded.thumbnail,
-            onDismiss = { editing = false },
+            collaborative = loaded.collaborative,
+            onSetCollaboration = { enabled, makeUnlisted, rotating, onResult ->
+                collabBusy = true
+                viewModel.setPlaylistCollaboration(enabled, makeUnlisted, rotating) { link, error ->
+                    collabBusy = false
+                    if (error == null) {
+                        if (editing) {
+                            collabChanged = true
+                        } else {
+                            viewModel.refresh()
+                            sharedViewModel.youTubePlaylistsChanged()
+                        }
+                    }
+                    onResult(link, error)
+                }
+            },
+            onDismiss = {
+                editing = false
+                if (collabChanged) {
+                    collabChanged = false
+                    viewModel.refresh()
+                    sharedViewModel.youTubePlaylistsChanged()
+                }
+            },
             onSave = { title, description, privacy, cover, onResult ->
                 viewModel.editPlaylist(title, description, privacy, cover) { ok ->
                     onResult(ok)
                     if (ok) {
+                        collabChanged = false
                         editing = false
                         sharedViewModel.youTubePlaylistsChanged()
                     }

@@ -25,6 +25,8 @@ import com.simohypers.limusic.kotlinytmusicscraper.models.body.NextBody
 import com.simohypers.limusic.kotlinytmusicscraper.models.body.PlayerBody
 import com.simohypers.limusic.kotlinytmusicscraper.models.body.SearchBody
 import com.simohypers.limusic.kotlinytmusicscraper.models.response.DownloadProgress
+import com.simohypers.limusic.kotlinytmusicscraper.parser.closeToContributionsAction
+import com.simohypers.limusic.kotlinytmusicscraper.parser.createCollaborationInviteLinkAction
 import com.simohypers.limusic.kotlinytmusicscraper.utils.parseCookieString
 import com.simohypers.limusic.kotlinytmusicscraper.utils.sha1
 import com.simohypers.limusic.ktorext.curl.CurlLogger
@@ -483,6 +485,30 @@ class Ytmusic {
             ),
         )
     }
+
+    suspend fun createPlaylistCollaborationInviteLink(playlistId: String) =
+        httpClient.post("browse/edit_playlist") {
+            ytClient(WEB_REMIX, setLogin = true)
+            setBody(
+                EditPlaylistBody(
+                    context = WEB_REMIX.toContext(locale, visitorData),
+                    playlistId = playlistId.removePrefix("VL"),
+                    actions = listOf(createCollaborationInviteLinkAction()),
+                ),
+            )
+        }
+
+    suspend fun closePlaylistToContributions(playlistId: String) =
+        httpClient.post("browse/edit_playlist") {
+            ytClient(WEB_REMIX, setLogin = true)
+            setBody(
+                EditPlaylistBody(
+                    context = WEB_REMIX.toContext(locale, visitorData),
+                    playlistId = playlistId.removePrefix("VL"),
+                    actions = listOf(closeToContributionsAction()),
+                ),
+            )
+        }
 
     suspend fun deleteYouTubePlaylist(playlistId: String) =
         httpClient.post("playlist/delete") {

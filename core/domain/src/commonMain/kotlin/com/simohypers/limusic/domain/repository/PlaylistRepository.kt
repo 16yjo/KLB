@@ -104,6 +104,18 @@ interface PlaylistRepository {
         cover: ByteArray?,
     ): Flow<Resource<String>>
 
+    /**
+     * Turns collaboration on or off for a YouTube playlist you own.
+     * Enabling returns the invite link (switching a PRIVATE playlist to UNLISTED first when
+     * [makeUnlisted] is true); disabling returns an empty string.
+     */
+    suspend fun setPlaylistCollaboration(
+        playlistId: String,
+        enabled: Boolean,
+        makeUnlisted: Boolean = false,
+        rotating: Boolean = false,
+    ): Resource<String>
+
     fun deleteYourYouTubePlaylist(playlistId: String): Flow<Resource<String>>
 
     suspend fun insertYourYouTubePlaylist(yourYouTubePlaylist: YourYouTubePlaylistList)
