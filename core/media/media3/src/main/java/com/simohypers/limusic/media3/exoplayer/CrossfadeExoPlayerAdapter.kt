@@ -161,7 +161,7 @@ internal class CrossfadeExoPlayerAdapter(
     init {
         coroutineScope.launch {
             dataStoreManager.crossfadeEnabled.collect { enabled ->
-                crossfadeEnabled = (enabled == DataStoreManager.TRUE)
+                placeAgainOnChange(::joinsNextGaplessly, { crossfadeEnabled = (enabled == DataStoreManager.TRUE) }, ::placeNextAgain)
                 Logger.d(TAG, "Crossfade enabled: $crossfadeEnabled")
             }
         }
@@ -179,7 +179,7 @@ internal class CrossfadeExoPlayerAdapter(
         }
         coroutineScope.launch {
             dataStoreManager.crossfadeSkipAlbum.collect { enabled ->
-                skipCrossfadeInAlbum = (enabled == DataStoreManager.TRUE)
+                placeAgainOnChange(::joinsNextGaplessly, { skipCrossfadeInAlbum = (enabled == DataStoreManager.TRUE) }, ::placeNextAgain)
                 Logger.d(TAG, "Skip crossfade inside album: $skipCrossfadeInAlbum")
             }
         }
@@ -403,8 +403,13 @@ internal class CrossfadeExoPlayerAdapter(
     @Volatile
     private var crossfadeEnabled = false
 
+    @Volatile
+    private var internalCrossfadeSuppressed = false
+
     /** See MediaPlayerInterface.crossfadeSuppressed — set while in a Listen Together room. */
-    override var crossfadeSuppressed: Boolean = false
+    override var crossfadeSuppressed: Boolean
+        get() = internalCrossfadeSuppressed
+        set(value) = placeAgainOnChange(::joinsNextGaplessly, { internalCrossfadeSuppressed = value }, ::placeNextAgain)
 
     @Volatile
     private var crossfadeDurationMs = 5000
@@ -2228,13 +2233,23 @@ internal class CrossfadeExoPlayerAdapter(
      */
     private fun joinsNextGaplessly(): Boolean {
         val current = currentMediaItem ?: return false
-        return (!crossfadeEnabled || isWithinAlbum()) &&
-            !crossfadeSuppressed &&
+        val eligible =
             current !== appendRefusedFor &&
-            currentPlayer?.currentMediaItem?.mediaId == current.mediaId &&
-            !isCurrentTrackVideo() &&
-            !isNextTrackVideo() &&
-            !isCurrentTrackLive()
+                currentPlayer?.currentMediaItem?.mediaId == current.mediaId &&
+                !isCurrentTrackVideo() &&
+                !isNextTrackVideo() &&
+                !isCurrentTrackLive()
+        return joinsGaplessly(crossfadeEnabled, isWithinAlbum(), crossfadeSuppressed, eligible)
+    }
+
+    /**
+     * Crossfade, a Listen Together room or Keep albums continuous changed where the next track
+     * belongs: place it again. The precache drops the append or the next track's own player itself;
+     * a fade already running is left alone.
+     */
+    private fun placeNextAgain() {
+        Logger.i(PLAYBACK, "crossfade mode changed, preloading next again")
+        triggerPrecachingInternal()
     }
 
     private fun appendNext(next: GenericMediaItem) {
