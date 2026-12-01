@@ -36,7 +36,7 @@ import org.koin.mp.KoinPlatform.getKoin
 import kotlin.time.Duration.Companion.hours
 
 private const val TAG = "Updater"
-private const val GITHUB = "https://api.github.com/repos/SimoHypers/limusic-android"
+private const val GITHUB = "https://api.github.com/repos/16yjo/KLB"
 
 /** A release newer than this build, with the APK picked for this phone. */
 data class AvailableUpdate(
@@ -136,8 +136,8 @@ object Updater {
             .mapNotNull { release ->
                 val version = release.tag.removePrefix("v").takeIf(::isVersion) ?: return@mapNotNull null
                 val apk =
-                    release.assets.firstOrNull { it.name.endsWith("-$abi.apk") }
-                        ?: release.assets.firstOrNull { it.name.endsWith("-universal.apk") }
+                    release.assets.firstOrNull { it.name == "klb-$version-$abi.apk" }
+                        ?: release.assets.firstOrNull { it.name == "klb-$version-universal.apk" }
                 // No digest, no install: it is the only check on the download besides the signature.
                 val sha256 = apk?.digest?.removePrefix("sha256:")?.takeIf { it != apk.digest } ?: return@mapNotNull null
                 AvailableUpdate(version, apk.url, sha256.lowercase())

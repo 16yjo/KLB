@@ -119,7 +119,7 @@ jobs:
             [ -f "$apk" ] || { echo "::error::missing $apk"; exit 1; }
             cert="$("$APKSIGNER" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
             [ "$cert" = "$CERT_SHA256" ] || { echo "::error::$apk is signed with $cert, expected the KLB signing certificate"; exit 1; }
-            cp "$apk" "out/limusic-$VERSION-$abi.apk"
+            cp "$apk" "out/klb-$VERSION-$abi.apk"
           done
           ls -l out
 

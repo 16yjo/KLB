@@ -80,6 +80,9 @@ private suspend fun download(
         }
         val hex = digest.digest().joinToString("") { "%02x".format(it) }
         check(hex == sha256) { "the download doesn't match the release" }
+        @Suppress("DEPRECATION")
+        val archive = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+        check(archive?.packageName == context.packageName) { "the update APK is for a different app" }
         apk
     }
 
