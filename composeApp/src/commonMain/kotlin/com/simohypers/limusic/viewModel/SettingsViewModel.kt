@@ -788,7 +788,7 @@ class SettingsViewModel(
 
     /**
      * Save the lyrics order (null: back to the default). Cached lyrics outlive the order that found
-     * them, so they go too, except songs whose source was picked by hand.
+     * them, so they go too, except songs whose source was picked by hand and downloaded songs.
      */
     fun setLyricsProviders(order: List<Pair<LyricsSource, Boolean>>?) {
         viewModelScope.launch {

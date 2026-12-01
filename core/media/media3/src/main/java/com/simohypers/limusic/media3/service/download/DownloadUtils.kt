@@ -27,6 +27,7 @@ import com.simohypers.limusic.common.MERGING_DATA_TYPE
 import com.simohypers.limusic.domain.data.entities.DownloadState
 import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.data.model.download.DownloadQueue
+import com.simohypers.limusic.domain.data.model.lyrics.LyricsSource
 import com.simohypers.limusic.domain.data.player.PlaybackRefusals
 import com.simohypers.limusic.domain.data.player.UnreachableStreams
 import com.simohypers.limusic.common.Connectivity
@@ -35,6 +36,7 @@ import com.simohypers.limusic.media3.service.mediasourcefactory.isNetworkFailure
 import com.simohypers.limusic.domain.extension.now
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.mediaservice.handler.DownloadHandler
+import com.simohypers.limusic.domain.repository.LyricsCanvasRepository
 import com.simohypers.limusic.domain.repository.SongRepository
 import com.simohypers.limusic.domain.repository.StreamRepository
 import com.simohypers.limusic.logger.Logger
@@ -72,6 +74,7 @@ internal class DownloadUtils(
     private val dataStoreManager: DataStoreManager,
     private val streamRepository: StreamRepository,
     private val songRepository: SongRepository,
+    private val lyricsCanvasRepository: LyricsCanvasRepository,
     databaseProvider: DatabaseProvider,
     proxy: Proxy?,
 ) : DownloadHandler {
@@ -200,7 +203,8 @@ internal class DownloadUtils(
     private val pending = HashMap<String, Int>()
     private var flushJob: Job? = null
     private var ticker: Job? = null
-    private var coversChecked = false
+    private var missingChecked = false
+    private val lyricsLock = Mutex()
 
     private val refusalsLoaded =
         coroutineScope.launch {
@@ -420,7 +424,7 @@ internal class DownloadUtils(
                 downloadManager.requirements =
                     Requirements(if (it == DataStoreManager.Values.TRUE) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
                 // Setting the same requirements again reports no change, so check here as well.
-                saveMissingCovers()
+                saveMissing()
             }
         }
         coroutineScope.launch {
@@ -448,7 +452,9 @@ internal class DownloadUtils(
                         Download.STATE_COMPLETED -> {
                             coroutineScope.launch {
                                 playerCache.removeResource(id)
-                                saveCover(songRepository.getSongById(id).firstOrNull()?.thumbnails)
+                                val song = songRepository.getSongById(id).firstOrNull()
+                                saveCover(song?.thumbnails)
+                                song?.let { saveLyrics(it) }
                             }
                             _queue.update { it.copy(done = it.done + 1) }
                         }
@@ -501,28 +507,60 @@ internal class DownloadUtils(
                     notMetRequirements: Int,
                 ) {
                     updateQueue()
-                    saveMissingCovers()
+                    saveMissing()
                 }
             },
         )
     }
 
     /**
-     * Once a run, when the network the downloads may use is there: covers of songs downloaded
-     * before covers were saved, or that the image cache has since evicted.
+     * Once a run, when the network the downloads may use is there: covers and lyrics of songs
+     * downloaded before they were saved, or covers the image cache has since evicted.
      */
-    private fun saveMissingCovers() {
-        if (coversChecked || downloadManager.notMetRequirements != 0) return
-        coversChecked = true
+    private fun saveMissing() {
+        if (missingChecked || downloadManager.notMetRequirements != 0) return
+        missingChecked = true
         coroutineScope.launch {
-            songRepository.getDownloadedSongs().first().orEmpty().forEach { saveCover(it.thumbnails) }
+            val songs = songRepository.getDownloadedSongs().first().orEmpty()
+            songs.forEach { saveCover(it.thumbnails) }
+            songs.forEach { saveLyrics(it, backfill = true) }
         }
+    }
+
+    /**
+     * The song's lyrics into the cache the player reads first, so a download has them offline.
+     * Only a song with no row at all, hit or miss, and one at a time a lookup gap apart. The
+     * [backfill] of a whole library leaves YouTube Music out, the one source on the user's own IP.
+     * shortcut: a music video is saved under its own id, so a queue pairing it with its song looks
+     * for the song's row and shows none offline; upgrade if downloads learn the pairing.
+     */
+    private suspend fun saveLyrics(
+        song: SongEntity,
+        backfill: Boolean = false,
+    ) = lyricsLock.withLock {
+        if (PlaybackRefusals.blocked.value != null || lyricsCanvasRepository.getSavedLyrics(song.videoId).first() != null) return@withLock
+        val artist = song.artistName?.firstOrNull { !it.contains("Various Artists") }.orEmpty()
+        val order = LyricsSource.order(dataStoreManager.lyricsProviders.first())
+        val noYouTube = backfill && order.any { it.first == LyricsSource.YOUTUBE && it.second }
+        val found =
+            lyricsCanvasRepository.getLyrics(
+                song.videoId, song.title, artist, song.albumName, song.durationSeconds,
+                if (noYouTube) order.filterNot { it.first == LyricsSource.YOUTUBE } else order,
+            )
+        // A miss without YouTube isn't the user's miss: stamped 0, the player asks the whole list on
+        // play, and the backfill still finds a row and passes the song over.
+        if (noYouTube && found == null) {
+            lyricsCanvasRepository.getSavedLyrics(song.videoId).first()?.takeIf { it.error }?.let {
+                lyricsCanvasRepository.insertLyrics(it.copy(fetchedAt = 0))
+            }
+        }
+        delay(LOOKUP_GAP_MS)
     }
 
     /**
      * The cover into the image disk cache under its plain URL, the key every screen reads, so a
      * downloaded song has it offline too. The image cache is a 512 MB LRU in the app's cache dir,
-     * so a cover can still be evicted; saveMissingCovers fetches it again on the next run.
+     * so a cover can still be evicted; saveMissing fetches it again on the next run.
      */
     private suspend fun saveCover(url: String?) {
         if (url.isNullOrEmpty()) return
