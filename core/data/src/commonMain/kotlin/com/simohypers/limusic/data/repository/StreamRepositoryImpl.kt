@@ -9,6 +9,7 @@ import com.simohypers.limusic.data.db.datasource.LocalDataSource
 import com.simohypers.limusic.data.mapping.toTrack
 import com.simohypers.limusic.domain.data.entities.NewFormatEntity
 import com.simohypers.limusic.domain.data.model.browse.album.Track
+import com.simohypers.limusic.domain.data.player.HlsAudioFallbacks
 import com.simohypers.limusic.domain.data.player.LiveStreamRegistry
 import com.simohypers.limusic.domain.data.player.PlaybackRefusals
 import com.simohypers.limusic.domain.data.player.UnreachableStreams
@@ -20,6 +21,7 @@ import com.simohypers.limusic.domain.repository.PlaybackPing
 import com.simohypers.limusic.domain.repository.StreamRepository
 import com.simohypers.limusic.domain.utils.Resource
 import com.simohypers.limusic.kotlinytmusicscraper.PlayerRefusedException
+import com.simohypers.limusic.kotlinytmusicscraper.isHlsAudioFallback
 import com.simohypers.limusic.kotlinytmusicscraper.isRateLimit
 import com.simohypers.limusic.kotlinytmusicscraper.YouTube
 import com.simohypers.limusic.kotlinytmusicscraper.models.response.PlayerResponse
@@ -86,6 +88,7 @@ internal class StreamRepositoryImpl(
                     videoId,
                     noLogIn = muxed,
                     preferredAudioLanguage = dataStoreManager.preferredAudioLanguage.first(),
+                    lowAudioQuality = !isDownloading && itag == ITAG.AUDIO_OPUS_LOW,
                 )
                 .onSuccess { data ->
                     PlaybackRefusals.answered(videoId)
@@ -102,6 +105,17 @@ internal class StreamRepositoryImpl(
                         val liveHlsUrl = response.streamingData?.hlsManifestUrl
                         Logger.i("Stream", "$videoId: live stream, HLS URL ${if (liveHlsUrl == null) "missing" else "found"}")
                         emit(liveHlsUrl)
+                        return@onSuccess
+                    }
+                    val hlsAudio = response.isHlsAudioFallback
+                    HlsAudioFallbacks.record(videoId, hlsAudio)
+                    if (hlsAudio) {
+                        // Every file of this song is cut off before its end (#802); its audio plays
+                        // from HLS segments. Not stored as a format: the progressive resolver would
+                        // read the playlist as a file. A download or a video picture has no use for it.
+                        val usable = !isDownloading && !isVideo && !muxed
+                        Logger.i("Stream", "$videoId: files cut off, ${if (usable) "audio from the HLS fallback" else "HLS fallback not used for a download or video"}")
+                        emit(response.streamingData?.hlsManifestUrl?.takeIf { usable })
                         return@onSuccess
                     }
                     Logger.d(

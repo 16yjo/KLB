@@ -1364,12 +1364,13 @@ class YouTube {
         playlistId: String? = null,
         noLogIn: Boolean = false,
         preferredAudioLanguage: String? = null,
+        lowAudioQuality: Boolean = false,
     ): Result<Triple<String?, PlayerResponse, MediaType>> =
         runCatching {
             val job =
                 playerLock.withLock {
                     playerJobs[videoId] ?: playerScope
-                        .async { resolveStream(videoId, playlistId, preferredAudioLanguage) }
+                        .async { resolveStream(videoId, playlistId, preferredAudioLanguage, lowAudioQuality) }
                         .also { job ->
                             playerJobs[videoId] = job
                             job.invokeOnCompletion {
@@ -1395,6 +1396,39 @@ class YouTube {
         }
     }
 
+    /**
+     * The media playlist of the audio rendition in [master], once its last segment answers, so a
+     * playlist that is cut off too falls through to the refusal. Null on any miss, logged.
+     */
+    private suspend fun hlsAudioFallback(
+        videoId: String,
+        client: String,
+        master: String,
+        low: Boolean,
+    ): String? {
+        val masterText =
+            ytMusic.fetchPlaylist(master) ?: run {
+                Logger.w(TAG, "$client HLS master refused for $videoId")
+                return null
+            }
+        val (itag, mediaPlaylist) =
+            hlsAudioRendition(masterText, low) ?: run {
+                Logger.w(TAG, "$client HLS master for $videoId has no audio rendition")
+                return null
+            }
+        val segment =
+            ytMusic.fetchPlaylist(mediaPlaylist)?.let(::lastHlsSegment)?.let {
+                // googlevideo lists whole URLs; a relative one sits beside its playlist.
+                if (it.startsWith("http")) it else mediaPlaylist.substringBefore('?').substringBeforeLast('/') + "/" + it
+            }
+        if (segment == null || ytMusic.servesToTheEnd(segment, null, "$client HLS") != true) {
+            Logger.w(TAG, "$client HLS audio for $videoId refused too (itag $itag)")
+            return null
+        }
+        Logger.i(TAG, "$videoId: files cut off, playing $client's HLS audio (itag $itag)")
+        return mediaPlaylist
+    }
+
     private suspend fun webRemixBarred(videoId: String) =
         playerLock.withLock { webRemixFailedAt[videoId]?.let { it.elapsedNow() < WEB_REMIX_BAR } == true }
 
@@ -1402,6 +1436,7 @@ class YouTube {
         videoId: String,
         playlistId: String?,
         preferredAudioLanguage: String?,
+        lowAudioQuality: Boolean,
     ): Triple<String?, PlayerResponse, MediaType> {
         val cpn = newCpn()
 
@@ -1463,6 +1498,9 @@ class YouTube {
         val refusals = mutableListOf<PlayerResponse.PlayabilityStatus>()
         var streamRefused = false
         var probeUnanswered = false
+        // The first direct client's OK answer that carries an HLS master (#802), for when no file
+        // validates. Not a web client's: its playlist would need the `n` and PoToken work too.
+        var hlsSource: Pair<YouTubeClient, PlayerResponse>? = null
         for (client in listOf(STREAM_WEB_REMIX, YouTubeClient.VISIONOS, YouTubeClient.TVHTML5_SIMPLY)) {
             val response =
                 when (client) {
@@ -1502,6 +1540,7 @@ class YouTube {
                 refusals += status
                 continue
             }
+            if (!web && hlsSource == null && response.streamingData?.hlsManifestUrl != null) hlsSource = client to response
             val streams =
                 response.streamingData?.let {
                     readyStreams(it, web, playerInfo, poTokens?.video, preferredAudioLanguage)
@@ -1514,7 +1553,7 @@ class YouTube {
             // ponytail: probes the best audio, not the itag the quality setting will pick. Every URL
             // of one response shares its signature, n and client, which is what a cap follows.
             val withPot = web && poTokens != null
-            when (ytMusic.servesToTheEnd(audio.url!!, audio.contentLength)) {
+            when (ytMusic.servesToTheEnd(audio.url!!, audio.contentLength, client.clientName)) {
                 true -> {}
                 false -> {
                     Logger.w(TAG, "${client.clientName} stream for $videoId refused before its end (itag ${audio.itag}, PoToken $withPot)")
@@ -1553,6 +1592,25 @@ class YouTube {
         // failed on the way, and the caller should hear that rather than "unplayable".
         if (probeUnanswered && refusals.isEmpty() && !streamRefused) {
             throw lastError ?: java.io.IOException("No answer from googlevideo for $videoId")
+        }
+        // Some networks get every file URL cut off after its first MiB, from every client, while the
+        // same audio streams whole as HLS segments (#802).
+        val hls = hlsSource?.takeIf { streamRefused }
+        if (hls != null) {
+            val (client, response) = hls
+            hlsAudioFallback(videoId, client.clientName, response.streamingData!!.hlsManifestUrl!!, lowAudioQuality)?.let { mediaPlaylist ->
+                ExtractSource.record(videoId, client.clientName + " · HLS")
+                val merged =
+                    response.copy(
+                        streamingData = response.streamingData.copy(hlsManifestUrl = mediaPlaylist, formats = emptyList(), adaptiveFormats = emptyList()),
+                        videoDetails = main?.videoDetails ?: response.videoDetails,
+                        playerConfig = main?.playerConfig ?: response.playerConfig,
+                        playbackTracking = main?.takeIf { it.playabilityStatus.status == "OK" }?.playbackTracking,
+                    )
+                val firstThumb = merged.videoDetails?.thumbnail?.thumbnails?.firstOrNull()
+                val mediaType = if (firstThumb != null && firstThumb.height == firstThumb.width) MediaType.Song else MediaType.Video
+                return Triple(cpn, merged, mediaType)
+            }
         }
         val refusal = verdict(main?.playabilityStatus, refusals, streamRefused)
         throw PlayerRefusedException(refusal?.status ?: "UNPLAYABLE", refusal?.reason ?: "No stream that plays to the end")

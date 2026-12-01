@@ -49,6 +49,7 @@ import com.simohypers.limusic.common.Config.MAIN_PLAYER
 import com.simohypers.limusic.common.Config.PLAYER_CACHE
 import com.simohypers.limusic.common.Config.SERVICE_SCOPE
 import com.simohypers.limusic.common.MERGING_DATA_TYPE
+import com.simohypers.limusic.domain.data.player.HlsAudioFallbacks
 import com.simohypers.limusic.domain.data.player.LiveStreamRegistry
 import com.simohypers.limusic.domain.data.player.PlaybackRefusals
 import com.simohypers.limusic.domain.data.player.UnreachableStreams
@@ -352,8 +353,9 @@ private fun provideResolvingDataSourceFactory(
             }
         }
         // getStream above is where a live broadcast is first recognised. Its HLS playlist URL must
-        // not be read as a file, so this source fails and the track is rebuilt as HLS.
-        if (LiveStreamRegistry.isLive(videoId)) throw LiveStreamDetectedException(videoId)
+        // not be read as a file, so this source fails and the track is rebuilt as HLS. The same goes
+        // for a song whose files are cut off and whose audio plays from HLS segments (#802).
+        if (LiveStreamRegistry.isLive(videoId) || HlsAudioFallbacks.isActive(videoId)) throw LiveStreamDetectedException(videoId)
         if (!resolved) {
             PlaybackRefusals.reasonFor(videoId)?.let { throw StreamRefusedException(videoId, it) }
             if (videoId in UnreachableStreams) throw StreamUnreachableException(videoId)
