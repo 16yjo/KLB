@@ -80,13 +80,6 @@ kotlin {
                 // commonMain by default and will correctly pull the Android artifacts of any KMP
                 // dependencies declared in commonMain.
                 implementation(libs.koin.android)
-                implementation(libs.okhttp3.okhttp)
-                implementation("io.github.famesjranko:musicmeta-core:0.14.0") {
-                    exclude(group = "org.json", module = "json")
-                }
-                implementation("io.github.famesjranko:musicmeta-okhttp:0.14.0") {
-                    exclude(group = "org.json", module = "json")
-                }
                 implementation(projects.media3)
                 implementation(libs.room.ktx)
             }

@@ -144,7 +144,7 @@ internal class AlbumRepositoryImpl(
                     .onSuccess { result ->
                         val album = parseAlbumData(result)
                         librarySync.adoptLikes(album.tracks)
-                        emit(Resource.Success(MusicMetadata.album(album)))
+                        emit(Resource.Success(album))
                     }.onFailure { e ->
                         Logger.d(TAG, "getAlbumData -> error: ${e.message}")
                         emit(Resource.Error(e.message.toString()))

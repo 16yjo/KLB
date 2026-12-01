@@ -361,9 +361,6 @@ internal data class LyricLine(
     val agent: String? = null,
 )
 
-fun parseProviderSyncedLyrics(lrc: String): Lyrics? =
-    Found(parseLrc(lrc)).takeIf { it.synced }?.toLyrics()
-
 /** A provider's answer before it becomes the app's model. */
 internal class Found(
     val lines: List<LyricLine>,

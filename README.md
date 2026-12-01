@@ -240,7 +240,6 @@ Limusic is free and stays free. If it earned a coffee,
 - [SimpMusic](https://github.com/maxrave-dev/SimpMusic) by maxrave-dev and its
   contributors: the app this one grew from, and most of its code
 - [NewPipe](https://github.com/TeamNewPipe/NewPipe): the PoToken minter, ported to this app
-- [musicmeta](https://github.com/famesjranko/musicmeta) by famesjranko (Apache-2.0) for metadata enrichment and its [provider integrations](https://github.com/famesjranko/musicmeta/blob/v0.14.0/docs/providers.md).
 
 ---
 

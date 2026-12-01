@@ -418,21 +418,6 @@ internal class LyricsCanvasRepositoryImpl(
                 } else {
                     (limusic.get(query.videoId, null, query.title, query.artist, query.durationSeconds) as? LimusicLyrics.Fresh.New)?.lyric?.toEntity(query.videoId, now)
                 }
-            LyricsSource.LRCLIB -> {
-                val original = try {
-                    Result.success(lyricsProviders.ask(source.id, query)?.toEntity(query.videoId, source, now))
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    Result.failure(error)
-                }
-                val existing = original.getOrNull()
-                if (existing != null && existing.syncType != "UNSYNCED") {
-                    existing
-                } else {
-                    MusicMetadata.syncedLyrics(query)?.toEntity(query.videoId, source, now) ?: original.getOrThrow()
-                }
-            }
             else -> lyricsProviders.ask(source.id, query)?.toEntity(query.videoId, source, now)
         }
 
