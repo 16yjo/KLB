@@ -6,15 +6,15 @@ import kotlin.test.assertFalse
 
 class DownloadFolderTest {
     @Test
-    fun laterIndexLinesWinAndABareIdForgets() {
+    fun laterIndexLinesWinABareIdForgetsACutLineIsSkipped() {
         val files =
             DownloadFolder.parse(
-                listOf(
-                    "a\tA - x.opus\tcontent://t/tree/1/document/1%2Fa\t100",
-                    "b\tB - y.m4a\tcontent://t/tree/1/document/1%2Fb\t200",
-                    "a\tA - x.opus\tcontent://t/tree/2/document/2%2Fa\t100",
-                    "b",
-                ),
+                "a\tA - x.opus\tcontent://t/tree/1/document/1%2Fa\t100\n" +
+                    "b\tB - y.m4a\tcontent://t/tree/1/document/1%2Fb\t200\n" +
+                    "a\tA - x.opus\tcontent://t/tree/2/document/2%2Fa\t100\n" +
+                    "b\n" +
+                    // Cut by a crash: no newline, though every field is there.
+                    "c\tC - z.opus\tcontent://t/tree/2/document/2%2Fc\t30",
             )
         assertEquals(listOf("a"), files.keys.toList())
         assertEquals("content://t/tree/2/document/2%2Fa", files.getValue("a").uri)

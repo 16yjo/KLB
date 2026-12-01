@@ -101,7 +101,7 @@ internal class AudioFileSaver(
             lock.withLock {
                 val file = AudioFiles.files.value[id] ?: return@withLock
                 DownloadFolder.forget(listOf(id))
-                runCatching { DocumentsContract.deleteDocument(resolver, file.uri.toUri()) }
+                runCatching { check(DocumentsContract.deleteDocument(resolver, file.uri.toUri())) }
                     .onFailure { Logger.w(TAG, "$id: file not deleted: $it") }
             }
         }
@@ -202,7 +202,7 @@ internal class AudioFileSaver(
         val session = FFmpegKit.executeWithArguments(args.toTypedArray())
         if (!ReturnCode.isSuccess(session.returnCode)) throw IOException("ffmpeg: ${session.output?.takeLast(400)}")
         val document = create(tree, name) { out -> output.inputStream().use { it.copyTo(out) } }
-        DownloadFolder.record(id, AudioFiles.AudioFile(name, document.toString(), output.length()))
+        record(id, AudioFiles.AudioFile(name, document.toString(), output.length()), document)
         downloadCache.removeResource(id)
     }
 
@@ -216,8 +216,22 @@ internal class AudioFileSaver(
             create(tree, file.name) { out ->
                 (resolver.openInputStream(old) ?: throw IOException("Couldn't open ${file.name}")).use { it.copyTo(out) }
             }
-        DownloadFolder.record(id, file.copy(uri = document.toString()))
-        runCatching { DocumentsContract.deleteDocument(resolver, old) }.onFailure { Logger.w(TAG, "$id: old file not deleted: $it") }
+        record(id, file.copy(uri = document.toString()), document)
+        runCatching { check(DocumentsContract.deleteDocument(resolver, old)) }.onFailure { Logger.w(TAG, "$id: old file not deleted: $it") }
+    }
+
+    // Unrecorded, the new file would be a stranger to the index and the retry would make another.
+    private fun record(
+        id: String,
+        file: AudioFiles.AudioFile,
+        document: Uri,
+    ) {
+        try {
+            DownloadFolder.record(id, file)
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, document) }
+            throw e
+        }
     }
 
     private fun toCache(
@@ -244,7 +258,7 @@ internal class AudioFileSaver(
             throw e
         }
         DownloadFolder.forget(listOf(id))
-        runCatching { DocumentsContract.deleteDocument(resolver, old) }.onFailure { Logger.w(TAG, "$id: file not deleted: $it") }
+        runCatching { check(DocumentsContract.deleteDocument(resolver, old)) }.onFailure { Logger.w(TAG, "$id: file not deleted: $it") }
     }
 
     /** Lets go of folders no download lives in any more. Picked photos hold document, not tree, grants. */

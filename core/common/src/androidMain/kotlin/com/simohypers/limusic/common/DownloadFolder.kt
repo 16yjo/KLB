@@ -1,6 +1,7 @@
 package com.simohypers.limusic.common
 
 import android.content.Context
+import android.util.AtomicFile
 import kotlinx.coroutines.flow.update
 import java.io.File
 import java.nio.ByteBuffer
@@ -10,7 +11,8 @@ import java.util.Base64
  * Where downloads live: the app's own storage (the download cache) or a folder the user picked,
  * as audio files. The pick is a folder on this phone, so it sits in shared preferences, out of
  * DataStore and the backup zip. The index, files/audio_files.tsv, lists each song kept as a file:
- * a line per save, and a bare video id when the song's file is gone. Later lines win.
+ * a line per save, and a bare video id when the song's file is gone. Later lines win; a tail with
+ * no newline was cut short by a crash and is dropped.
  */
 object DownloadFolder {
     private lateinit var index: File
@@ -22,20 +24,34 @@ object DownloadFolder {
     fun load(context: Context) {
         index = context.filesDir.resolve("audio_files.tsv")
         AudioFiles.folder.value = prefs(context).getString("audio_files", null)
-        val lines = if (index.exists()) index.readLines().filter { it.isNotEmpty() } else emptyList()
-        val files = parse(lines)
+        val atomic = AtomicFile(index)
+        // readFully gets the last whole index back if a compaction was cut off.
+        val text = runCatching { atomic.readFully().decodeToString() }.getOrDefault("")
+        val files = parse(text)
         AudioFiles.files.value = files
-        if (lines.size != files.size) index.writeText(files.entries.joinToString("") { (id, file) -> line(id, file) })
+        val whole = files.entries.joinToString("") { (id, file) -> line(id, file) }
+        // Rewritten when it holds anything more: forgotten songs, or a cut tail the next append would
+        // join. Only tidying: on a failure the old index stays.
+        if (text != whole) {
+            runCatching {
+                val out = atomic.startWrite()
+                try {
+                    out.write(whole.encodeToByteArray())
+                    atomic.finishWrite(out)
+                } catch (e: Exception) {
+                    atomic.failWrite(out)
+                }
+            }
+        }
     }
 
-    internal fun parse(lines: List<String>): Map<String, AudioFiles.AudioFile> {
+    internal fun parse(text: String): Map<String, AudioFiles.AudioFile> {
         val files = LinkedHashMap<String, AudioFiles.AudioFile>()
-        lines.forEach { line ->
+        text.substringBeforeLast('\n', "").lineSequence().filter { it.isNotEmpty() }.forEach { line ->
             val parts = line.split('\t')
-            if (parts.size == 4) {
-                files[parts[0]] = AudioFiles.AudioFile(parts[1], parts[2], parts[3].toLongOrNull() ?: 0L)
-            } else {
-                files.remove(parts[0])
+            when (parts.size) {
+                4 -> files[parts[0]] = AudioFiles.AudioFile(parts[1], parts[2], parts[3].toLongOrNull() ?: 0L)
+                1 -> files.remove(parts[0])
             }
         }
         return files
