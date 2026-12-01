@@ -96,8 +96,19 @@ data class SectionListRenderer(
                             ) {
                                 @Serializable
                                 data class InnertubeCommand(
-                                    val browseEndpoint: BrowseEndpoint?,
-                                )
+                                    val browseEndpoint: BrowseEndpoint? = null,
+                                    val showEngagementPanelEndpoint: ShowEngagementPanelEndpoint? = null,
+                                ) {
+                                    @Serializable
+                                    data class ShowEngagementPanelEndpoint(
+                                        val identifier: Identifier? = null,
+                                    ) {
+                                        @Serializable
+                                        data class Identifier(
+                                            val tag: String? = null,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -143,6 +154,19 @@ data class SectionListRenderer(
             data class Title(
                 val runs: List<Run>?,
             )
+
+            /** True when the playlist header facepile opens the collaborators panel. */
+            val isCollaborative: Boolean
+                get() =
+                    facepile
+                        ?.avatarStackViewModel
+                        ?.rendererContext
+                        ?.commandContext
+                        ?.onTap
+                        ?.innertubeCommand
+                        ?.showEngagementPanelEndpoint
+                        ?.identifier
+                        ?.tag == "PAplaylist_collaborate"
         }
     }
 }

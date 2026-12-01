@@ -47,6 +47,9 @@ internal fun SongItem.toTrack(): Track =
         setVideoId = this.setVideoId,
         counterpart = this.counterpart?.toTrack(),
         twinSegments = this.counterpartSegments.map { TwinSegment(it.startMs, it.twinStartMs, it.durationMs) },
+        addedBy = this.addedBy,
+        addedByAvatars = this.addedByAvatars,
+        removableFromPlaylist = this.removableFromPlaylist,
     )
 
 internal fun VideoItem.toTrack(): Track =

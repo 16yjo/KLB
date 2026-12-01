@@ -53,6 +53,9 @@ data class Track(
     val counterpart: Track? = null,
     /** Where this version's moments sit in [counterpart], sorted by [TwinSegment.startMs]. */
     val twinSegments: List<TwinSegment> = emptyList(),
+    val addedBy: String? = null,
+    val addedByAvatars: List<String> = emptyList(),
+    val removableFromPlaylist: Boolean = false,
 )
 
 /** [startMs] into one version of a recording is [twinStartMs] into the other, for [durationMs]. */

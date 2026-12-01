@@ -104,6 +104,20 @@ interface PlaylistRepository {
         cover: ByteArray?,
     ): Flow<Resource<String>>
 
+    /**
+     * Turns collaboration on or off for a YouTube playlist you own.
+     * Enabling returns the invite link (switching a PRIVATE playlist to UNLISTED first when
+     * [makeUnlisted] is true); disabling returns an empty string. [rotating] asks for another link
+     * on a playlist already open and never closes it. Errors carry [COLLAB_REFUSED],
+     * [COLLAB_LEFT_UNLISTED] or YouTube's own message.
+     */
+    suspend fun setPlaylistCollaboration(
+        playlistId: String,
+        enabled: Boolean,
+        makeUnlisted: Boolean = false,
+        rotating: Boolean = false,
+    ): Resource<String>
+
     fun deleteYourYouTubePlaylist(playlistId: String): Flow<Resource<String>>
 
     suspend fun insertYourYouTubePlaylist(yourYouTubePlaylist: YourYouTubePlaylistList)
@@ -118,4 +132,9 @@ interface PlaylistRepository {
     /**
      * @return Country Code -> YouTube Music Playlist ID
      */
+
+    companion object {
+        const val COLLAB_REFUSED = "collab_refused"
+        const val COLLAB_LEFT_UNLISTED = "collab_left_unlisted"
+    }
 }

@@ -10,6 +10,7 @@ import com.simohypers.limusic.kotlinytmusicscraper.models.SongItem
 import com.simohypers.limusic.kotlinytmusicscraper.models.WatchEndpoint
 import com.simohypers.limusic.kotlinytmusicscraper.models.likeStatus
 import com.simohypers.limusic.kotlinytmusicscraper.models.oddElements
+import com.simohypers.limusic.kotlinytmusicscraper.parser.extractContributors
 import com.simohypers.limusic.kotlinytmusicscraper.models.splitBySeparator
 import com.simohypers.limusic.kotlinytmusicscraper.utils.parseTime
 
@@ -53,6 +54,7 @@ object NextPage {
                 ?.setVideoId
                 // Someone else's playlist has no remove item, but its rows still carry their entry.
                 ?: renderer.playlistItemData?.playlistSetVideoId
+        val (addedBy, addedByAvatars) = extractContributors(renderer.contributorsAvatars)
         return SongItem(
             id = videoId,
             setVideoId = setVideoId,
@@ -101,6 +103,9 @@ object NextPage {
                     ?.watchEndpoint,
             thumbnails = renderer.thumbnail?.musicThumbnailRenderer?.thumbnail,
             musicVideoType = renderer.musicVideoType,
+            addedBy = addedBy,
+            addedByAvatars = addedByAvatars,
+            removableFromPlaylist = renderer.hasRemoveFromPlaylistAction,
         )
     }
 

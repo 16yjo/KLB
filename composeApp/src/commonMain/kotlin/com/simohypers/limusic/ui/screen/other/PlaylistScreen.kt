@@ -9,6 +9,8 @@ import com.simohypers.limusic.ui.component.CollectionTitle
 import limusic.composeapp.generated.resources.liked_songs_count
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -16,7 +18,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.MarqueeAnimationMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,6 +40,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +50,9 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -61,13 +69,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import coil3.compose.AsyncImage
 import com.simohypers.limusic.domain.data.model.browse.album.Track
 import com.simohypers.limusic.domain.utils.PlaylistSort
 import com.simohypers.limusic.domain.utils.toSongEntity
@@ -116,6 +127,8 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import limusic.composeapp.generated.resources.Res
+import limusic.composeapp.generated.resources.added_by
+import limusic.composeapp.generated.resources.collab
 import limusic.composeapp.generated.resources.error
 import limusic.composeapp.generated.resources.playlist
 import limusic.composeapp.generated.resources.radio
@@ -123,7 +136,7 @@ import limusic.composeapp.generated.resources.search
 import limusic.composeapp.generated.resources.sort_by
 import limusic.composeapp.generated.resources.unlimited
 
-@OptIn(ExperimentalCoroutinesApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
 fun PlaylistScreen(
     viewModel: PlaylistViewModel = koinViewModel(),
@@ -148,6 +161,8 @@ fun PlaylistScreen(
     val sortState by viewModel.sortState.collectAsStateWithLifecycle()
     var showSortSheet by remember { mutableStateOf(false) }
     val tracksListState by viewModel.tracksListState.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val pullToRefreshState = rememberPullToRefreshState()
     val removed by viewModel.removed.collectAsStateWithLifecycle()
 
     var showSearchBar by rememberSaveable { mutableStateOf(false) }
@@ -275,8 +290,12 @@ fun PlaylistScreen(
             showLoadingDialog.second,
         )
     }
-    Crossfade(
+    // Keyed by kind: a reload of a loaded playlist updates the page in place instead of fading it.
+    updateTransition(
         targetState = uiState,
+        label = "PlaylistUIState",
+    ).Crossfade(
+        contentKey = { it::class },
     ) { state ->
         Logger.d(tag, "State hash: ${state.hashCode()}")
         when (state) {
@@ -288,14 +307,15 @@ fun PlaylistScreen(
                     rememberHazeState()
                 val isThisPlaying = isPlaying && playingPlaylistId == data.id
                 val shuffleMode by remember(data.id) { viewModel.shuffleModeFor(data.id) }.collectAsState(initial = null)
-                LazyColumn(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(background)
-                            .hazeSource(hazeState),
-                    state = lazyState,
-                ) {
+                val playlistBody: @Composable () -> Unit = {
+                    LazyColumn(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .background(background)
+                                .hazeSource(hazeState),
+                        state = lazyState,
+                    ) {
                     if (!showSearchBar) {
                         item(contentType = "header") {
                             Column(Modifier.animateItem()) {
@@ -331,7 +351,7 @@ fun PlaylistScreen(
                                                 )
                                             }
                                             // Nothing to save: your own playlists and Liked Music are yours already.
-                                            if (!data.isRadio && !data.owned && data.id != "LM") {
+                                            if (!data.isRadio && !data.owned && !isYourYouTubePlaylist && data.id != "LM") {
                                                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                                                     HeartCheckBox(
                                                         size = 28,
@@ -354,6 +374,7 @@ fun PlaylistScreen(
                                                 stringResource(if (data.isRadio) Res.string.radio else Res.string.playlist),
                                                 data.year.takeIf { year -> year.toIntOrNull() != null },
                                             ).joinToString(" • "),
+                                        kickerBadge = stringResource(Res.string.collab).takeIf { data.collaborative },
                                         title = data.title,
                                         playing = isThisPlaying,
                                         onPlay = {
@@ -375,6 +396,7 @@ fun PlaylistScreen(
                                     CollectionAuthorLine(
                                         name = data.author.name,
                                         thumbnail = data.authorThumbnail,
+                                        thumbnails = data.authorThumbnails.ifEmpty { listOfNotNull(data.authorThumbnail) },
                                         meta =
                                             listOf(
                                                 if (data.isRadio) {
@@ -443,6 +465,36 @@ fun PlaylistScreen(
                                     isSelected = selection.has(key),
                                     onLongClick = { selection.start(key, item) },
                                     onSelectToggle = { selection.toggle(key, item) },
+                                    rightView =
+                                        if (item.addedByAvatars.isNotEmpty()) {
+                                            {
+                                                val desc = item.addedBy?.let { stringResource(Res.string.added_by, it) }
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy((-6).dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.padding(end = 4.dp),
+                                                ) {
+                                                    item.addedByAvatars.take(3).forEach { src ->
+                                                        AsyncImage(
+                                                            model = src,
+                                                            contentDescription = desc,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier =
+                                                                Modifier
+                                                                    .size(20.dp)
+                                                                    .clip(CircleShape)
+                                                                    .border(
+                                                                        1.5.dp,
+                                                                        MaterialTheme.colorScheme.background,
+                                                                        CircleShape,
+                                                                    ),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        },
                                     modifier = Modifier,
                                     padding = PaddingValues(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                                 )
@@ -500,6 +552,28 @@ fun PlaylistScreen(
                                 EndOfPage()
                             }
                         }
+                    }
+                    }
+                }
+                if (data.isRadio) {
+                    playlistBody()
+                } else {
+                    PullToRefreshBox(
+                        isRefreshing = isRefreshing,
+                        onRefresh = { viewModel.refresh() },
+                        state = pullToRefreshState,
+                        indicator = {
+                            PullToRefreshDefaults.Indicator(
+                                state = pullToRefreshState,
+                                isRefreshing = isRefreshing,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                                containerColor = PullToRefreshDefaults.indicatorContainerColor,
+                                color = PullToRefreshDefaults.indicatorColor,
+                                maxDistance = PullToRefreshDefaults.PositionalThreshold,
+                            )
+                        },
+                    ) {
+                        playlistBody()
                     }
                 }
 
@@ -571,8 +645,11 @@ fun PlaylistScreen(
                     }
                 }
 
-                // Liked Music is emptied by unliking; any other playlist only when it is yours.
-                val canRemove = data.id.removePrefix("VL") == "LM" || ((data.owned || isYourYouTubePlaylist) && !data.isRadio)
+                // Liked Music is emptied by unliking; any other playlist when it is yours or has
+                // tracks you added to a collaborative playlist.
+                val canRemove =
+                    data.id.removePrefix("VL") == "LM" ||
+                        ((data.owned || isYourYouTubePlaylist || (data.collaborative && tracks.any { it.removableFromPlaylist })) && !data.isRadio)
                 TrackSelectionBar(
                     selection = selection,
                     bottomPadding = innerPadding.calculateBottomPadding(),
@@ -617,18 +694,6 @@ fun PlaylistScreen(
                         onReverse = { viewModel.setSort(sortState.sort, it) },
                         onDismiss = { showSortSheet = false },
                     )
-                }
-                if (playlistBottomSheetShow) {
-                    key(menuRequest) {
-                        PlaylistMenu(
-                            viewModel = viewModel,
-                            placeholder = data,
-                            isYourYouTubePlaylist = isYourYouTubePlaylist,
-                            onClose = { playlistBottomSheetShow = false },
-                            onDeleted = { navController.navigateUp() },
-                            onSelectTracks = selection::enter,
-                        )
-                    }
                 }
                 AnimatedVisibility(
                     visible = shouldHideTopBar && !showSearchBar,
@@ -702,6 +767,20 @@ fun PlaylistScreen(
             is PlaylistUIState.Error -> {
                 viewModel.makeToast("Error: ${state.message}")
                 navController.navigateUp()
+            }
+        }
+    }
+    if (playlistBottomSheetShow) {
+        uiState.data?.let { data ->
+            key(menuRequest) {
+                PlaylistMenu(
+                    viewModel = viewModel,
+                    placeholder = data,
+                    isYourYouTubePlaylist = isYourYouTubePlaylist,
+                    onClose = { playlistBottomSheetShow = false },
+                    onDeleted = { navController.navigateUp() },
+                    onSelectTracks = selection::enter,
+                )
             }
         }
     }

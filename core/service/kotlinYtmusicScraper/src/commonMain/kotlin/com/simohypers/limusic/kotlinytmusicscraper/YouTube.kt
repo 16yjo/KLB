@@ -84,10 +84,13 @@ import com.simohypers.limusic.kotlinytmusicscraper.parser.fromPlaylistToTrack
 import com.simohypers.limusic.kotlinytmusicscraper.parser.fromPlaylistToTrackWithSetVideoId
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getContinuePlaylistContinuation
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getPlaylistContinuation
+import com.simohypers.limusic.kotlinytmusicscraper.parser.CollaborationInviteResult
+import com.simohypers.limusic.kotlinytmusicscraper.parser.CollaborationRefusedException
 import com.simohypers.limusic.kotlinytmusicscraper.parser.editAction
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getReloadParams
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getSuggestionSongItems
 import com.simohypers.limusic.kotlinytmusicscraper.parser.hasReloadParams
+import com.simohypers.limusic.kotlinytmusicscraper.parser.parseCollaborationInviteResponse
 import com.simohypers.limusic.logger.Logger
 import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlHandler
 import com.mohamedrejeb.ksoup.html.parser.KsoupHtmlParser
@@ -108,6 +111,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -2130,6 +2134,74 @@ class YouTube {
     ) = runCatching {
         ytMusic.editYouTubePlaylist(playlistId, title, description, privacy).status.value
     }
+
+    /**
+     * Enables collaboration on a non-private playlist (or rotates its invite link) and returns
+     * the validated invite URL. When [waitForPrivacy] is true, retries HTTP 400 up to ~45s so a
+     * just-completed PRIVATE -> UNLISTED transition has time to propagate on YouTube's backend.
+     */
+    suspend fun enablePlaylistCollaboration(
+        playlistId: String,
+        waitForPrivacy: Boolean = false,
+        rotating: Boolean = false,
+    ): Result<String> =
+        runCatching {
+            val maxAttempts = if (waitForPrivacy) 23 else 1
+            var responseBody: String? = null
+            var attempt = 0
+            while (attempt < maxAttempts) {
+                try {
+                    val response = ytMusic.createPlaylistCollaborationInviteLink(playlistId)
+                    check(response.status.value in 200..299) { "HTTP ${response.status.value}" }
+                    responseBody = response.bodyAsText()
+                    break
+                } catch (e: ClientRequestException) {
+                    if (e.response.status == HttpStatusCode.BadRequest && attempt + 1 < maxAttempts) {
+                        attempt++
+                        delay(2_000L)
+                    } else {
+                        throw if (e.response.status == HttpStatusCode.BadRequest) CollaborationRefusedException() else e
+                    }
+                }
+            }
+            val body = responseBody ?: throw IllegalStateException("Collaboration enable exhausted retries")
+            when (val parsed = parseCollaborationInviteResponse(body)) {
+                is CollaborationInviteResult.Success -> parsed.url
+                is CollaborationInviteResult.Failed -> throw CollaborationRefusedException()
+                is CollaborationInviteResult.MissingOrInvalidLink -> {
+                    // Only roll back when newly enabling; a failed rotation must leave existing
+                    // collaboration active.
+                    if (!rotating) {
+                        disablePlaylistCollaboration(playlistId).onFailure {
+                            Logger.w(TAG, "could not close the playlist to collaborators again: ${it.message}")
+                        }
+                    }
+                    throw CollaborationRefusedException()
+                }
+            }
+        }.onFailure {
+            if (it is CancellationException) throw it
+        }
+
+    /**
+     * Closes a playlist to collaborator contributions. YouTube answers 403 when it is closed
+     * already (ytmusicapi documents it), and closed is what was asked for.
+     */
+    suspend fun disablePlaylistCollaboration(playlistId: String): Result<Unit> =
+        runCatching {
+            val response =
+                try {
+                    ytMusic.closePlaylistToContributions(playlistId)
+                } catch (e: ClientRequestException) {
+                    if (e.response.status == HttpStatusCode.Forbidden) return@runCatching
+                    throw e
+                }
+            check(response.status.value in 200..299) { "HTTP ${response.status.value}" }
+            val body = response.bodyAsText()
+            check(!body.contains("\"STATUS_FAILED\"")) { "YouTube refused the collaboration request" }
+        }.onFailure {
+            if (it is CancellationException) throw it
+        }
 
     /** Every client on the account then shows the playlist in [sort]. Your own playlists only. */
     suspend fun setPlaylistSort(

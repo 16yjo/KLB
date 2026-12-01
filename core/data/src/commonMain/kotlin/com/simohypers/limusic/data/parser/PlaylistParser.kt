@@ -16,6 +16,7 @@ import com.simohypers.limusic.kotlinytmusicscraper.models.likeStatus
 import com.simohypers.limusic.kotlinytmusicscraper.models.response.BrowseResponse
 import com.simohypers.limusic.kotlinytmusicscraper.models.response.SearchResponse
 import com.simohypers.limusic.kotlinytmusicscraper.pages.PodcastItem
+import com.simohypers.limusic.kotlinytmusicscraper.parser.extractContributors
 import com.simohypers.limusic.logger.Logger
 import kotlinx.datetime.LocalDateTime
 
@@ -30,10 +31,12 @@ internal fun parsePlaylistData(
         val listAuthor: ArrayList<Author> = arrayListOf()
         var duration = ""
         var authorThumbnail: String? = null
+        var authorThumbnails: List<String> = emptyList()
         var description = ""
         val listThumbnails: ArrayList<Thumbnail> = arrayListOf()
         var year = now().year.toString()
         var trackCount = 0
+        var collaborative = false
         when (header) {
             is BrowseResponse.Header.MusicDetailHeaderRenderer -> {
                 title +=
@@ -160,6 +163,7 @@ internal fun parsePlaylistData(
                         ?.runs
                         ?.firstOrNull()
                         ?.text
+                collaborative = header.isCollaborative
                 Logger.d("PlaylistParser", "title: $title")
                 val secondSubtitle = header.secondSubtitle?.runs
                 if (!secondSubtitle.isNullOrEmpty()) {
@@ -219,6 +223,13 @@ internal fun parsePlaylistData(
                             ?.sources
                             ?.lastOrNull()
                             ?.url
+                authorThumbnails =
+                    header.facepile
+                        ?.avatarStackViewModel
+                        ?.avatars
+                        ?.mapNotNull { it.avatarViewModel?.image?.sources?.lastOrNull()?.url }
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: listOfNotNull(authorThumbnail)
                 Logger.d("PlaylistParser", "author: $author")
                 Logger.d("PlaylistParser", "secondSubtitle: $secondSubtitle")
                 if (!secondSubtitle.isNullOrEmpty() && secondSubtitle.size > 4) {
@@ -267,6 +278,7 @@ internal fun parsePlaylistData(
                     ?.runs
                     ?.firstOrNull()
                     ?.text
+            val (addedBy, addedByAvatars) = extractContributors(renderer?.contributorsAvatars)
             val track =
                 Track(
                     album =
@@ -327,6 +339,9 @@ internal fun parsePlaylistData(
                     resultType = null,
                     year = null,
                     setVideoId = renderer?.playlistItemData?.playlistSetVideoId,
+                    addedBy = addedBy,
+                    addedByAvatars = addedByAvatars,
+                    removableFromPlaylist = renderer?.hasRemoveFromPlaylistAction == true,
                 )
             if (track.videoId != "") {
                 listTrack.add(track)
@@ -348,6 +363,8 @@ internal fun parsePlaylistData(
             tracks = listTrack,
             year = year,
             authorThumbnail = authorThumbnail,
+            authorThumbnails = authorThumbnails.ifEmpty { listOfNotNull(authorThumbnail) },
+            collaborative = collaborative,
         )
     } else {
         return null

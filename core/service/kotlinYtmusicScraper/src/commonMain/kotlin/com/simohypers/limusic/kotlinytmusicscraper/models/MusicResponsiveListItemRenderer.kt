@@ -8,6 +8,7 @@ import com.simohypers.limusic.kotlinytmusicscraper.models.BrowseEndpoint.BrowseE
 import com.simohypers.limusic.kotlinytmusicscraper.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.Companion.MUSIC_PAGE_TYPE_PLAYLIST
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNames
 
 /**
@@ -25,7 +26,15 @@ data class MusicResponsiveListItemRenderer(
     val playlistItemData: PlaylistItemData?,
     val overlay: Overlay?,
     val navigationEndpoint: NavigationEndpoint?,
+    val contributorsAvatars: JsonElement? = null,
 ) {
+    /** True when the row's menu lets the signed-in user remove this track from the playlist. */
+    val hasRemoveFromPlaylistAction: Boolean
+        get() =
+            menu
+                ?.menuRenderer
+                ?.items
+                ?.any { it.menuServiceItemRenderer?.icon?.iconType == "REMOVE_FROM_PLAYLIST" } == true
     val isSong: Boolean
         get() = navigationEndpoint == null || navigationEndpoint.watchEndpoint != null || navigationEndpoint.watchPlaylistEndpoint != null
 

@@ -15,14 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -42,9 +47,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.simohypers.limusic.data.io.readLocalImageBytes
+import com.simohypers.limusic.domain.repository.PlaylistRepository
+import com.simohypers.limusic.expect.copyToClipboard
 import com.simohypers.limusic.expect.ui.photoPickerResult
+import com.simohypers.limusic.ui.icon.Check
+import com.simohypers.limusic.ui.icon.ContentCopy
+import com.simohypers.limusic.ui.icon.LimusicIcons
+import com.simohypers.limusic.ui.icon.Share
 import com.simohypers.limusic.ui.theme.AppThemeContent
 import com.simohypers.limusic.ui.theme.typo
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import multiplatform.network.cmptoast.ToastGravity
 import multiplatform.network.cmptoast.showToast
@@ -52,15 +64,24 @@ import org.jetbrains.compose.resources.stringResource
 import limusic.composeapp.generated.resources.Res
 import limusic.composeapp.generated.resources.cancel
 import limusic.composeapp.generated.resources.change_image
+import limusic.composeapp.generated.resources.collaborate
+import limusic.composeapp.generated.resources.collaborate_invite_link
+import limusic.composeapp.generated.resources.collaborate_off
+import limusic.composeapp.generated.resources.collaborate_on
+import limusic.composeapp.generated.resources.collaborate_private_note
+import limusic.composeapp.generated.resources.copy_invite_link
 import limusic.composeapp.generated.resources.crop_cover
 import limusic.composeapp.generated.resources.delete
 import limusic.composeapp.generated.resources.delete_playlist_confirm
 import limusic.composeapp.generated.resources.description
 import limusic.composeapp.generated.resources.edit_playlist
+import limusic.composeapp.generated.resources.get_invite_link
+import limusic.composeapp.generated.resources.invite_link_copied
 import limusic.composeapp.generated.resources.playlist_name_cannot_be_empty
 import limusic.composeapp.generated.resources.public_playlist
 import limusic.composeapp.generated.resources.public_playlist_off
 import limusic.composeapp.generated.resources.public_playlist_on
+import limusic.composeapp.generated.resources.public_playlist_unlisted
 import limusic.composeapp.generated.resources.save
 import limusic.composeapp.generated.resources.title
 
@@ -78,6 +99,15 @@ fun EditPlaylistBottomSheet(
     description: String?,
     privacy: String?,
     thumbnail: String?,
+    collaborative: Boolean? = null,
+    onSetCollaboration: (
+        (
+            enabled: Boolean,
+            makeUnlisted: Boolean,
+            rotating: Boolean,
+            onResult: (inviteLink: String?, error: String?) -> Unit,
+        ) -> Unit
+    )? = null,
     onDismiss: () -> Unit,
     onSave: (
         title: String?,
@@ -93,7 +123,12 @@ fun EditPlaylistBottomSheet(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var newTitle by remember { mutableStateOf(title) }
         var newDescription by remember { mutableStateOf(description.orEmpty()) }
+        var currentRemotePrivacy by remember { mutableStateOf(privacy) }
         var isPublic by remember { mutableStateOf(privacy == "PUBLIC") }
+        var isCollaborative by remember { mutableStateOf(collaborative == true) }
+        var collabBusy by remember { mutableStateOf(false) }
+        var inviteLink by remember { mutableStateOf<String?>(null) }
+        var copied by remember { mutableStateOf(false) }
         var cover by remember { mutableStateOf<ByteArray?>(null) }
         var imageAwaitingCrop by remember { mutableStateOf<ByteArray?>(null) }
         var saving by remember { mutableStateOf(false) }
@@ -131,7 +166,12 @@ fun EditPlaylistBottomSheet(
                 colors = CardDefaults.cardColors().copy(containerColor = colors.container),
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
+                            .padding(horizontal = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -197,19 +237,144 @@ fun EditPlaylistBottomSheet(
                                 Text(
                                     text =
                                         stringResource(
-                                            if (isPublic) Res.string.public_playlist_on else Res.string.public_playlist_off,
+                                            when {
+                                                isPublic -> Res.string.public_playlist_on
+                                                isCollaborative || currentRemotePrivacy == "UNLISTED" -> Res.string.public_playlist_unlisted
+                                                else -> Res.string.public_playlist_off
+                                            },
                                         ),
                                     style = typo().bodySmall,
                                     color = colors.subtitle,
                                 )
                             }
-                            Switch(checked = isPublic, onCheckedChange = { isPublic = it })
+                            Switch(
+                                checked = isPublic,
+                                enabled = !collabBusy && !saving,
+                                onCheckedChange = { isPublic = it },
+                            )
+                        }
+                    }
+                    if (collaborative != null && onSetCollaboration != null) {
+                        val willMakeUnlisted = !isCollaborative && currentRemotePrivacy == "PRIVATE"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(Res.string.collaborate),
+                                    style = typo().bodyMedium,
+                                    color = colors.content,
+                                )
+                                Text(
+                                    text =
+                                        stringResource(
+                                            if (isCollaborative) Res.string.collaborate_on else Res.string.collaborate_off,
+                                        ),
+                                    style = typo().bodySmall,
+                                    color = colors.subtitle,
+                                )
+                                if (willMakeUnlisted) {
+                                    Text(
+                                        text = stringResource(Res.string.collaborate_private_note),
+                                        style = typo().bodySmall,
+                                        color = colors.subtitle,
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = isCollaborative,
+                                enabled = !collabBusy && !saving,
+                                onCheckedChange = { wantCollab ->
+                                    if (collabBusy || saving) return@Switch
+                                    val makeUnlisted =
+                                        wantCollab && currentRemotePrivacy == "PRIVATE"
+                                    collabBusy = true
+                                    onSetCollaboration(wantCollab, makeUnlisted, false) { link, error ->
+                                        collabBusy = false
+                                        if (error == null) {
+                                            isCollaborative = wantCollab
+                                            inviteLink = if (wantCollab) link else null
+                                            copied = false
+                                            if (wantCollab && makeUnlisted) {
+                                                currentRemotePrivacy = "UNLISTED"
+                                            }
+                                        } else if (error == PlaylistRepository.COLLAB_LEFT_UNLISTED) {
+                                            currentRemotePrivacy = "UNLISTED"
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        if (isCollaborative) {
+                            val currentInviteLink = inviteLink
+                            val copiedToast = stringResource(Res.string.invite_link_copied)
+                            val inviteLabel = stringResource(Res.string.collaborate_invite_link)
+                            if (currentInviteLink != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = currentInviteLink,
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        singleLine = true,
+                                        label = { Text(text = inviteLabel) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            copyToClipboard(inviteLabel, currentInviteLink)
+                                            showToast(copiedToast, ToastGravity.Bottom)
+                                            copied = true
+                                            coroutineScope.launch {
+                                                delay(2_000L)
+                                                copied = false
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = if (copied) LimusicIcons.Check else LimusicIcons.ContentCopy,
+                                            contentDescription = stringResource(Res.string.copy_invite_link),
+                                            tint = colors.content,
+                                        )
+                                    }
+                                }
+                            } else {
+                                OutlinedButton(
+                                    enabled = !collabBusy && !saving,
+                                    // Every request mints a new link and never closes the playlist.
+                                    onClick = {
+                                        collabBusy = true
+                                        onSetCollaboration(true, false, true) { link, _ ->
+                                            collabBusy = false
+                                            if (link != null) inviteLink = link
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    if (collabBusy) {
+                                        LimusicLoader(Modifier.size(18.dp), color = LocalContentColor.current)
+                                    } else {
+                                        Icon(
+                                            imageVector = LimusicIcons.Share,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(text = stringResource(Res.string.get_invite_link))
+                                }
+                            }
                         }
                     }
                     val emptyName = stringResource(Res.string.playlist_name_cannot_be_empty)
                     Button(
+                        enabled = !collabBusy,
                         onClick = {
-                            if (saving) return@Button
+                            if (saving || collabBusy) return@Button
                             if (newTitle.isBlank()) {
                                 showToast(emptyName, ToastGravity.Bottom)
                                 return@Button
@@ -218,8 +383,10 @@ fun EditPlaylistBottomSheet(
                             // sends a privacy, so leaving it alone keeps it unlisted.
                             val newPrivacy =
                                 when {
-                                    privacy == null || isPublic == (privacy == "PUBLIC") -> null
+                                    currentRemotePrivacy == null || isPublic == (currentRemotePrivacy == "PUBLIC") -> null
                                     isPublic -> "PUBLIC"
+                                    // Private would shut the collaborators out.
+                                    isCollaborative -> "UNLISTED"
                                     else -> "PRIVATE"
                                 }
                             saving = true
