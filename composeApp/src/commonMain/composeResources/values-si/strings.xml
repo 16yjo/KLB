@@ -5,7 +5,6 @@
     <string name="empty_downloads_title">තවම කිසිවක් බාගත කර නොමැත</string>
     <string name="video_quality">වීඩියෝ තත්ත්වය</string>
     <string name="notification">දැනුම්දීම</string>
-    <string name="downloading_video">වීඩියෝව බාගත කරමින්: %1$s</string>
     <string name="log_export_failed">ලොග් ගොනුව නිර්යාත කිරීමට නොහැකි විය</string>
     <string name="change_image">පින්තූරය වෙනස් කරන්න</string>
 </resources>

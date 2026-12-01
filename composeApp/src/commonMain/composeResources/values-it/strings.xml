@@ -420,13 +420,8 @@
     <string name="playback_speed_pitch_disabled"><![CDATA[Velocità di riproduzione e intonazione (disattivate quando il crossfade è attivo)]]></string>
     <string name="playback_speed">Velocità di riproduzione</string>
     <string name="pitch">Intonazione</string>
-    <string name="merging_audio_and_video">Unione di audio e video</string>
     <string name="error_occurred">Si è verificato un errore</string>
-    <string name="downloading_audio">Download dell'audio: %1$s</string>
-    <string name="downloading_video">Download del video: %1$s</string>
     <string name="ok">OK</string>
-    <string name="to_download_folder">" nella cartella Download"</string>
-    <string name="download_speed">Velocità di download: %1$s</string>
     <string name="shuffle">Casuale</string>
     <string name="shuffle_hint">Questi brani in ordine casuale</string>
     <string name="dynamic_shuffle">Casuale dinamica</string>
@@ -440,7 +435,6 @@
     <string name="your_youtube_cookie">Il tuo cookie di YouTube</string>
     <string name="can_not_be_empty">Non può essere vuoto</string>
     <string name="processing">Elaborazione</string>
-    <string name="download_this_song_video_file_to_your_device">Scarica questo brano o video sul tuo dispositivo</string>
     <string name="kill_service_on_exit">Interrompi la riproduzione chiudendo l'app</string>
     <string name="kill_service_on_exit_description">Chiudere l'app ferma la musica invece di farla continuare in background.</string>
     <string name="crossfade">Crossfade</string>
