@@ -109,8 +109,6 @@ class SettingsViewModel(
     val savedPlaybackState: StateFlow<String?> = _savedPlaybackState
     private var _sendBackToGoogle: MutableStateFlow<String?> = MutableStateFlow(null)
     val sendBackToGoogle: StateFlow<String?> = _sendBackToGoogle
-    private var _librarySearchKeepFilter: MutableStateFlow<String?> = MutableStateFlow(null)
-    val librarySearchKeepFilter: StateFlow<String?> = _librarySearchKeepFilter
 
     private var _playerCacheLimit: MutableStateFlow<Int?> = MutableStateFlow(null)
     val playerCacheLimit: StateFlow<Int?> = _playerCacheLimit
@@ -257,7 +255,6 @@ class SettingsViewModel(
         getSkipSilent()
         getSavedPlaybackState()
         getSendBackToGoogle()
-        getLibrarySearchKeepFilter()
         getLyricsOffsetMs()
         getPlayVideoInsteadOfAudio()
         getRadioAudioOnly()
@@ -1084,21 +1081,6 @@ class SettingsViewModel(
         viewModelScope.launch {
             dataStoreManager.setSendBackToGoogle(sendBackToGoogle)
             getSendBackToGoogle()
-        }
-    }
-
-    fun getLibrarySearchKeepFilter() {
-        viewModelScope.launch {
-            dataStoreManager.librarySearchKeepFilter.collect { keep ->
-                _librarySearchKeepFilter.emit(keep)
-            }
-        }
-    }
-
-    fun setLibrarySearchKeepFilter(keep: Boolean) {
-        viewModelScope.launch {
-            dataStoreManager.setLibrarySearchKeepFilter(keep)
-            getLibrarySearchKeepFilter()
         }
     }
 

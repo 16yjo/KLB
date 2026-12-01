@@ -397,8 +397,8 @@ fun CollectionAuthorLine(
 }
 
 /**
- * A list's search field in place of its top bar: back and ✕ both close it. Focused as it opens,
- * so the keyboard is up without a second tap.
+ * A list's search field in place of its top bar: back closes it, and so does ✕ unless [onClear]
+ * gives ✕ its own job. Focused as it opens, so the keyboard is up without a second tap.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -407,6 +407,7 @@ fun CollectionSearchRow(
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onClear: () -> Unit = onClose,
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
     val focus = remember { FocusRequester() }
@@ -433,6 +434,6 @@ fun CollectionSearchRow(
             onExpandedChange = {},
             windowInsets = WindowInsets(0, 0, 0, 0),
         ) {}
-        IconButton(onClick = onClose) { Icon(LimusicIcons.Close, null, tint = ink) }
+        IconButton(onClick = onClear) { Icon(LimusicIcons.Close, null, tint = ink) }
     }
 }

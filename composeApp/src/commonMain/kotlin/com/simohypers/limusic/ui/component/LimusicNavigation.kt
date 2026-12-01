@@ -63,7 +63,6 @@ fun LimusicNavigationBar(
     compact: Boolean = false,
     onReselect: (KClass<*>) -> Unit = {},
 ) {
-    @Suppress("RestrictedApi")
     val backStack by navController.currentBackStack.collectAsState()
     val tabEntry = backStack.indexOfLast { limusicTabIndex(it.destination, tabs) >= 0 }
     val stackTab = backStack.getOrNull(tabEntry)?.destination?.let { limusicTabIndex(it, tabs) } ?: -1
