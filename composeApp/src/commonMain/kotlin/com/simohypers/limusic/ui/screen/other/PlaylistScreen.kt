@@ -55,7 +55,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -77,9 +76,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -167,7 +163,6 @@ fun PlaylistScreen(
     val tracksListState by viewModel.tracksListState.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val pullToRefreshState = rememberPullToRefreshState()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val removed by viewModel.removed.collectAsStateWithLifecycle()
 
     var showSearchBar by rememberSaveable { mutableStateOf(false) }
@@ -282,23 +277,6 @@ fun PlaylistScreen(
             viewModel.getData(id)
         }
     }
-    DisposableEffect(lifecycleOwner, id) {
-        var startedOnce = false
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    if (startedOnce) {
-                        if (uiState.data?.collaborative == true) {
-                            viewModel.refresh()
-                        }
-                    } else {
-                        startedOnce = true
-                    }
-                }
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
     LaunchedEffect(key1 = firstItemVisible) {
         shouldHideTopBar = !firstItemVisible
     }
@@ -312,6 +290,7 @@ fun PlaylistScreen(
             showLoadingDialog.second,
         )
     }
+    // Keyed by kind: a reload of a loaded playlist updates the page in place instead of fading it.
     updateTransition(
         targetState = uiState,
         label = "PlaylistUIState",

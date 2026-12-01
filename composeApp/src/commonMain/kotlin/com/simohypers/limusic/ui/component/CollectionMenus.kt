@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.simohypers.limusic.domain.data.model.browse.album.Track
 import com.simohypers.limusic.domain.data.model.browse.playlist.PlaylistState
 import com.simohypers.limusic.domain.manager.DataStoreManager
+import com.simohypers.limusic.domain.repository.PlaylistRepository
 import com.simohypers.limusic.expect.ui.persistPickedImage
 import com.simohypers.limusic.viewModel.AlbumUIState
 import com.simohypers.limusic.viewModel.AlbumViewModel
@@ -140,7 +141,8 @@ fun PlaylistMenu(
                 collabBusy = true
                 viewModel.setPlaylistCollaboration(enabled, makeUnlisted, rotating) { link, error ->
                     collabBusy = false
-                    if (error == null) {
+                    // Left unlisted is a change too: the page reads its privacy again.
+                    if (error == null || error == PlaylistRepository.COLLAB_LEFT_UNLISTED) {
                         if (editing) {
                             collabChanged = true
                         } else {

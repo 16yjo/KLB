@@ -85,6 +85,7 @@ import com.simohypers.limusic.kotlinytmusicscraper.parser.fromPlaylistToTrackWit
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getContinuePlaylistContinuation
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getPlaylistContinuation
 import com.simohypers.limusic.kotlinytmusicscraper.parser.CollaborationInviteResult
+import com.simohypers.limusic.kotlinytmusicscraper.parser.CollaborationRefusedException
 import com.simohypers.limusic.kotlinytmusicscraper.parser.editAction
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getReloadParams
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getSuggestionSongItems
@@ -2101,37 +2102,42 @@ class YouTube {
                         attempt++
                         delay(2_000L)
                     } else {
-                        throw IllegalStateException("HTTP ${e.response.status.value}", e)
+                        throw if (e.response.status == HttpStatusCode.BadRequest) CollaborationRefusedException() else e
                     }
                 }
             }
             val body = responseBody ?: throw IllegalStateException("Collaboration enable exhausted retries")
             when (val parsed = parseCollaborationInviteResponse(body)) {
                 is CollaborationInviteResult.Success -> parsed.url
-                is CollaborationInviteResult.Failed -> throw IllegalStateException(parsed.message)
+                is CollaborationInviteResult.Failed -> throw CollaborationRefusedException()
                 is CollaborationInviteResult.MissingOrInvalidLink -> {
                     // Only roll back when newly enabling; a failed rotation must leave existing
                     // collaboration active.
                     if (!rotating) {
-                        val rollback = disablePlaylistCollaboration(playlistId)
-                        rollback.onFailure { rollbackError ->
-                            throw IllegalStateException(
-                                "YouTube did not return a valid invite link, and turning collaboration back off failed; collaboration may remain enabled",
-                                rollbackError,
-                            )
+                        disablePlaylistCollaboration(playlistId).onFailure {
+                            Logger.w(TAG, "could not close the playlist to collaborators again: ${it.message}")
                         }
                     }
-                    throw IllegalStateException("YouTube did not return a valid invite link")
+                    throw CollaborationRefusedException()
                 }
             }
         }.onFailure {
             if (it is CancellationException) throw it
         }
 
-    /** Closes a playlist to collaborator contributions. */
+    /**
+     * Closes a playlist to collaborator contributions. YouTube answers 403 when it is closed
+     * already (ytmusicapi documents it), and closed is what was asked for.
+     */
     suspend fun disablePlaylistCollaboration(playlistId: String): Result<Unit> =
         runCatching {
-            val response = ytMusic.closePlaylistToContributions(playlistId)
+            val response =
+                try {
+                    ytMusic.closePlaylistToContributions(playlistId)
+                } catch (e: ClientRequestException) {
+                    if (e.response.status == HttpStatusCode.Forbidden) return@runCatching
+                    throw e
+                }
             check(response.status.value in 200..299) { "HTTP ${response.status.value}" }
             val body = response.bodyAsText()
             check(!body.contains("\"STATUS_FAILED\"")) { "YouTube refused the collaboration request" }

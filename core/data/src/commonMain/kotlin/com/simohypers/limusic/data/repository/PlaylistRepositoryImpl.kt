@@ -32,6 +32,7 @@ import com.simohypers.limusic.kotlinytmusicscraper.models.SongItem
 import com.simohypers.limusic.kotlinytmusicscraper.models.savedToLibrary
 import com.simohypers.limusic.kotlinytmusicscraper.models.WatchEndpoint
 import com.simohypers.limusic.kotlinytmusicscraper.pages.NextPage
+import com.simohypers.limusic.kotlinytmusicscraper.parser.CollaborationRefusedException
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getPlaylistContinuation
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getPlaylistRadioEndpoint
 import com.simohypers.limusic.kotlinytmusicscraper.parser.getPlaylistShuffleEndpoint
@@ -48,8 +49,6 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.lastOrNull
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
 
@@ -59,12 +58,9 @@ internal class PlaylistRepositoryImpl(
     private val youTube: YouTube,
     private val librarySync: LibrarySync,
 ) : PlaylistRepository {
-    // YouTube omits PAplaylist_collaborate before another contributor joins (and can omit the
-    // editable header on owned collaborative playlists), so we remember local toggles per playlist
-    // and guard against an older in-flight browse response clearing a newer enable.
-    private val collabLock = Mutex()
-    private val collabGenerations = mutableMapOf<String, Long>()
-
+    // YouTube's header only calls a playlist collaborative once someone has joined it (and can
+    // omit the editable header on owned collaborative playlists), so the phone marks the ones it
+    // opened. Only the collaboration, privacy and delete paths write the mark; a load only reads it.
     private fun collabKey(bareId: String) = "playlist_collab_$bareId"
 
     private suspend fun readCollabMarker(bareId: String): Boolean =
@@ -73,12 +69,8 @@ internal class PlaylistRepositoryImpl(
     private suspend fun writeCollabMarker(
         bareId: String,
         enabled: Boolean,
-    ) {
-        collabLock.withLock {
-            collabGenerations[bareId] = (collabGenerations[bareId] ?: 0L) + 1L
-            dataStoreManager.putString(collabKey(bareId), if (enabled) "1" else "")
-        }
-    }
+    ) = dataStoreManager.putString(collabKey(bareId), if (enabled) "1" else "")
+
     override fun getAllPlaylists(limit: Int): Flow<List<PlaylistEntity>> =
         flow {
             emit(localDataSource.getAllPlaylists(limit))
@@ -500,7 +492,6 @@ internal class PlaylistRepositoryImpl(
                         playlistId
                     }
                 val bareId = playlistId.removePrefix("VL")
-                val genBefore = collabLock.withLock { collabGenerations[bareId] ?: 0L }
                 Logger.d("getPlaylistData", "playlist id: $id")
                 youTube
                     .customQuery(browseId = id, params = sort?.params(desc), setLogin = true)
@@ -594,26 +585,8 @@ internal class PlaylistRepositoryImpl(
                                 ?.buttons
                                 .savedToLibrary()
                         try {
-                            val genChanged =
-                                collabLock.withLock {
-                                    val currentGen = collabGenerations[bareId] ?: 0L
-                                    if (privacy == "PRIVATE" && currentGen == genBefore) {
-                                        dataStoreManager.putString(collabKey(bareId), "")
-                                    }
-                                    currentGen != genBefore
-                                }
-                            val localCollab =
-                                if (privacy == "PRIVATE" && !genChanged) {
-                                    false
-                                } else {
-                                    readCollabMarker(bareId)
-                                }
-                            val effectivePrivacy =
-                                if (privacy == "PRIVATE" && genChanged && localCollab) {
-                                    "UNLISTED"
-                                } else {
-                                    privacy
-                                }
+                            // A private playlist takes no collaborators, so the mark doesn't count there.
+                            val localCollab = privacy != "PRIVATE" && readCollabMarker(bareId)
                             parsePlaylistData(header, data ?: emptyList(), playlistId, viewString)?.let { playlist ->
                                 librarySync.adoptLikes(playlist.tracks + listContent)
                                 emit(
@@ -627,7 +600,7 @@ internal class PlaylistRepositoryImpl(
                                                 trackCount = (playlist.trackCount + listContent.size),
                                                 shuffleEndpoint = shuffleEndpoint?.toYouTubeWatchEndpoint(),
                                                 radioEndpoint = radioEndpoint?.toYouTubeWatchEndpoint(),
-                                                privacy = effectivePrivacy ?: playlist.privacy,
+                                                privacy = privacy ?: playlist.privacy,
                                                 owned = editableHeader != null || localCollab,
                                                 saved = saved,
                                                 sortMenu = shelf?.header?.playlistSortMenu(),
@@ -910,13 +883,8 @@ internal class PlaylistRepositoryImpl(
                     unlistedResult.onFailure { error ->
                         val restored = withContext(NonCancellable) { restorePrivate(playlistId) }
                         if (error is CancellationException) throw error
-                        val baseError = error.message ?: "Unknown error"
                         return@withContext Resource.Error(
-                            if (restored) {
-                                baseError
-                            } else {
-                                "$baseError (failed to restore private visibility; playlist may remain unlisted)"
-                            },
+                            if (restored) error.message ?: "Unknown error" else PlaylistRepository.COLLAB_LEFT_UNLISTED,
                         )
                     }
                 }
@@ -932,14 +900,14 @@ internal class PlaylistRepositoryImpl(
                                 Resource.Success(link)
                             },
                             onFailure = { error ->
-                                val baseError = error.message ?: "Unknown error"
-                                if (makeUnlisted && !withContext(NonCancellable) { restorePrivate(playlistId) }) {
-                                    Resource.Error(
-                                        "$baseError (failed to restore private visibility; playlist may remain unlisted)",
-                                    )
-                                } else {
-                                    Resource.Error(baseError)
-                                }
+                                Resource.Error(
+                                    when {
+                                        makeUnlisted && !withContext(NonCancellable) { restorePrivate(playlistId) } ->
+                                            PlaylistRepository.COLLAB_LEFT_UNLISTED
+                                        error is CollaborationRefusedException -> PlaylistRepository.COLLAB_REFUSED
+                                        else -> error.message ?: "Unknown error"
+                                    },
+                                )
                             },
                         )
                 } catch (ce: CancellationException) {

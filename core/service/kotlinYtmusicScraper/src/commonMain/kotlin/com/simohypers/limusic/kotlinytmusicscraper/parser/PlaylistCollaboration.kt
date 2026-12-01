@@ -43,6 +43,9 @@ internal fun isValidCollaborationInviteUrl(url: String): Boolean {
         (host.endsWith(".youtube.com") && host.length > ".youtube.com".length)
 }
 
+/** YouTube said no to a collaboration request, or sent no usable invite link. */
+class CollaborationRefusedException : IllegalStateException("YouTube refused the collaboration request")
+
 internal sealed interface CollaborationInviteResult {
     data class Success(
         val url: String,

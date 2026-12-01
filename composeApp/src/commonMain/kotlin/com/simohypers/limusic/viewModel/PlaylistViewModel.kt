@@ -62,6 +62,9 @@ import org.koin.core.component.inject
 import limusic.composeapp.generated.resources.Res
 import limusic.composeapp.generated.resources.auto_created_by_youtube_music
 import limusic.composeapp.generated.resources.collab_disabled
+import limusic.composeapp.generated.resources.collab_left_unlisted
+import limusic.composeapp.generated.resources.collab_refused
+import limusic.composeapp.generated.resources.collab_remove_own_only
 import limusic.composeapp.generated.resources.download_nothing_missing
 import limusic.composeapp.generated.resources.downloading
 import limusic.composeapp.generated.resources.downloading_n_songs
@@ -813,7 +816,16 @@ class PlaylistViewModel(
 
                 is Resource.Error -> {
                     val msg = res.message ?: "Unknown error"
-                    makeToast("${getString(Res.string.error)}: $msg")
+                    log("Playlist collaboration failed: $msg")
+                    makeToast(
+                        getString(
+                            when (msg) {
+                                PlaylistRepository.COLLAB_REFUSED -> Res.string.collab_refused
+                                PlaylistRepository.COLLAB_LEFT_UNLISTED -> Res.string.collab_left_unlisted
+                                else -> Res.string.youtube_write_failed
+                            },
+                        ),
+                    )
                     onResult(null, msg)
                 }
             }
@@ -856,7 +868,10 @@ class PlaylistViewModel(
                             ?.takeIf { !isCollaborative || track.removableFromPlaylist }
                             ?.let { track.videoId to it }
                     }
+                // A collaborator can take out only the songs they added.
+                val ownOnly = isCollaborative && targets.size < tracks.size
                 if (targets.isEmpty()) {
+                    if (ownOnly) makeToast(getString(Res.string.collab_remove_own_only))
                     onDone()
                     return@launch
                 }
@@ -865,7 +880,7 @@ class PlaylistViewModel(
                     val gone = targets.mapTo(HashSet()) { it.second }
                     _tracks.update { rows -> rows.filterNot { it.setVideoId in gone } }
                     _removed.update { it + targets.size }
-                    makeToast(getString(Res.string.removed_from_this_playlist))
+                    makeToast(getString(if (ownOnly) Res.string.collab_remove_own_only else Res.string.removed_from_this_playlist))
                 } else {
                     makeToast(getString(Res.string.youtube_write_failed))
                 }
