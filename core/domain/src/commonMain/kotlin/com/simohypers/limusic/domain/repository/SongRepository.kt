@@ -7,7 +7,6 @@ import com.simohypers.limusic.domain.data.model.browse.album.Track
 import com.simohypers.limusic.domain.data.model.download.CollectionDownload
 import com.simohypers.limusic.domain.data.model.download.DownloadCount
 import com.simohypers.limusic.domain.data.model.library.HistoryDay
-import com.simohypers.limusic.domain.data.model.download.DownloadProgress
 import com.simohypers.limusic.domain.data.model.streams.YouTubeWatchEndpoint
 import com.simohypers.limusic.domain.data.player.PlaybackRefusals
 import com.simohypers.limusic.domain.utils.Resource
@@ -188,13 +187,6 @@ interface SongRepository {
      * fill them from the song's own queue row on YouTube. One request, once per song per run.
      */
     suspend fun fillMissingLinks(videoId: String)
-
-    fun downloadToFile(
-        track: Track,
-        path: String,
-        videoId: String,
-        isVideo: Boolean,
-    ): Flow<DownloadProgress>
 
     fun getRelatedData(videoId: String): Flow<Resource<Pair<List<Track>, String?>>>
 

@@ -1,20 +1,11 @@
 package com.simohypers.limusic.kotlinytmusicscraper.extractor
 
 import com.simohypers.limusic.kotlinytmusicscraper.cipher.FaradayCipherEngine
-import com.simohypers.limusic.kotlinytmusicscraper.models.SongItem
-import com.simohypers.limusic.kotlinytmusicscraper.models.response.DownloadProgress
 
 expect class Extractor() {
     fun init()
 
     fun logIn(cookie: String?)
-
-    fun mergeAudioVideoDownload(filePath: String): DownloadProgress
-
-    fun saveAudioWithThumbnail(
-        filePath: String,
-        track: SongItem,
-    ): DownloadProgress
 
     /** Solves signature and `n` challenges on the device, for the stream chain in YouTube.player. */
     val cipher: FaradayCipherEngine

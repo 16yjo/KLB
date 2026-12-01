@@ -82,27 +82,6 @@ internal fun List<SongItem>?.toListTrack(): ArrayList<Track> {
     return listTrack
 }
 
-internal fun Track.toSongItemForDownload(): SongItem =
-    SongItem(
-        id = this.videoId,
-        title = this.title,
-        artists =
-            this.artists?.map {
-                com.simohypers.limusic.kotlinytmusicscraper.models.Artist(
-                    id = it.id ?: "",
-                    name = it.name,
-                )
-            } ?: emptyList(),
-        album =
-            com.simohypers.limusic.kotlinytmusicscraper.models.Album(
-                id = this.album?.id ?: "",
-                name = this.album?.name ?: "",
-            ),
-        duration = this.durationSeconds,
-        thumbnail = this.thumbnails?.lastOrNull()?.url ?: "",
-        explicit = this.isExplicit,
-    )
-
 internal fun com.simohypers.limusic.lyrics.domain.Lyrics.toLyrics(): Lyrics {
     val lines: ArrayList<Line> = arrayListOf()
     if (this.lyrics != null) {

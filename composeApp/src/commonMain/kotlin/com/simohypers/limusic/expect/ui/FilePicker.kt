@@ -19,3 +19,7 @@ expect fun fileSaverResult(
     mimeType: String,
     onResultUri: (String?) -> Unit,
 ): FilePickerLauncher
+
+/** Opens a folder chooser; [onResultUri] gets the folder, kept writable across restarts, or null. */
+@Composable
+expect fun folderPickerResult(onResultUri: (String?) -> Unit): FilePickerLauncher

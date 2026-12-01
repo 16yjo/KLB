@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.okhttp3.logging.interceptor)
     implementation(libs.coroutines.guava)
+    implementation(libs.ffmpeg.kit.audio)
 
     // Android Auto (Car App Library media templates)
     implementation(libs.car.app.core)

@@ -1,8 +1,10 @@
 package com.simohypers.limusic.expect.ui
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 actual fun filePickerResult(onResultUri: (String?) -> Unit): FilePickerLauncher {
@@ -33,6 +35,26 @@ actual fun fileSaverResult(
     return object : FilePickerLauncher {
         override fun launch() {
             launcher.launch(fileName)
+        }
+    }
+}
+
+@Composable
+actual fun folderPickerResult(onResultUri: (String?) -> Unit): FilePickerLauncher {
+    val context = LocalContext.current
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            uri?.let {
+                context.contentResolver.takePersistableUriPermission(
+                    it,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            onResultUri(uri?.toString())
+        }
+    return object : FilePickerLauncher {
+        override fun launch() {
+            launcher.launch(null)
         }
     }
 }

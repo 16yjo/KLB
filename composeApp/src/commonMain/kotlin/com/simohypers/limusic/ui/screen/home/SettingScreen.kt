@@ -98,6 +98,7 @@ import com.simohypers.limusic.domain.repository.ImportProgress
 import com.simohypers.limusic.Platform
 import com.simohypers.limusic.expect.ui.filePickerResult
 import com.simohypers.limusic.expect.ui.fileSaverResult
+import com.simohypers.limusic.expect.ui.folderPickerResult
 import com.simohypers.limusic.expect.ui.openEqResult
 import com.simohypers.limusic.extension.barBlurStyle
 import com.simohypers.limusic.extension.bytesToMB
@@ -148,6 +149,7 @@ import com.simohypers.limusic.viewModel.ImportViewModel
 import com.simohypers.limusic.viewModel.SettingAlertState
 import com.simohypers.limusic.viewModel.SettingBasicAlertState
 import com.simohypers.limusic.viewModel.SettingsViewModel
+import com.simohypers.limusic.viewModel.audioFilesFolderName
 import com.simohypers.limusic.viewModel.SharedViewModel
 import com.simohypers.limusic.viewModel.YouTubeAccounts
 import dev.chrisbanes.haze.HazeInput
@@ -205,6 +207,11 @@ import limusic.composeapp.generated.resources.updates
 import limusic.composeapp.generated.resources.whats_new
 import limusic.composeapp.generated.resources.download_liked_description
 import limusic.composeapp.generated.resources.download_wifi_only
+import limusic.composeapp.generated.resources.download_location
+import limusic.composeapp.generated.resources.download_location_moving
+import limusic.composeapp.generated.resources.download_location_app
+import limusic.composeapp.generated.resources.download_location_folder
+import limusic.composeapp.generated.resources.download_location_message
 import limusic.composeapp.generated.resources.download_wifi_only_description
 import limusic.composeapp.generated.resources.backup
 import limusic.composeapp.generated.resources.backup_downloaded
@@ -461,6 +468,9 @@ fun SettingScreen(
     val quality by viewModel.quality.collectAsStateWithLifecycle()
     val downloadQuality by viewModel.downloadQuality.collectAsStateWithLifecycle()
     val downloadWifiOnly by viewModel.downloadWifiOnly.collectAsStateWithLifecycle()
+    val audioFilesFolder by viewModel.audioFilesFolder.collectAsStateWithLifecycle()
+    val audioFilesRemaining by viewModel.audioFilesRemaining.collectAsStateWithLifecycle()
+    val audioFilesPicker = folderPickerResult { uri -> uri?.let(viewModel::setAudioFilesFolder) }
     val downloadLiked by viewModel.downloadLiked.collectAsStateWithLifecycle()
     val updateBanner by viewModel.updateBanner.collectAsStateWithLifecycle()
     val betaUpdates by viewModel.betaUpdates.collectAsStateWithLifecycle()
@@ -1449,6 +1459,43 @@ fun SettingScreen(
                     SettingsSection.DEVICES -> Unit
                     SettingsSection.DATA -> {
                         SettingGroup(title = stringResource(Res.string.settings_downloads)) {
+                            val appStorage = stringResource(Res.string.download_location_app)
+                            SettingItem(
+                                title = stringResource(Res.string.download_location),
+                                navigates = true,
+                                value =
+                                    if (audioFilesRemaining > 0) {
+                                        stringResource(Res.string.download_location_moving, audioFilesRemaining)
+                                    } else {
+                                        audioFilesFolder?.let { audioFilesFolderName(it) } ?: appStorage
+                                    },
+                                onClick = {
+                                    viewModel.setAlertData(
+                                        SettingAlertState(
+                                            title = runBlocking { getString(Res.string.download_location) },
+                                            message = runBlocking { getString(Res.string.download_location_message) },
+                                            selectOne =
+                                                SettingAlertState.SelectData(
+                                                    listSelect =
+                                                        listOf(
+                                                            (audioFilesFolder == null) to appStorage,
+                                                            (audioFilesFolder != null) to runBlocking { getString(Res.string.download_location_folder) },
+                                                        ),
+                                                ),
+                                            // The folder choice always opens the picker, so it also changes the folder.
+                                            confirm =
+                                                runBlocking { getString(Res.string.change) } to { state ->
+                                                    if (state.selectOne?.getSelected() != appStorage) {
+                                                        audioFilesPicker.launch()
+                                                    } else if (audioFilesFolder != null) {
+                                                        viewModel.setAudioFilesFolder(null)
+                                                    }
+                                                },
+                                            dismiss = runBlocking { getString(Res.string.cancel) },
+                                        ),
+                                    )
+                                },
+                            )
                             SettingItem(
                                 title = stringResource(Res.string.download_wifi_only),
                                 subtitle = stringResource(Res.string.download_wifi_only_description),

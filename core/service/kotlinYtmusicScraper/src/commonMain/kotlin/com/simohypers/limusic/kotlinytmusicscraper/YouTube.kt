@@ -49,7 +49,6 @@ import com.simohypers.limusic.kotlinytmusicscraper.models.response.AddItemYouTub
 import com.simohypers.limusic.kotlinytmusicscraper.models.response.BrowseResponse
 import com.simohypers.limusic.kotlinytmusicscraper.models.response.CreatePlaylistResponse
 import com.simohypers.limusic.kotlinytmusicscraper.models.response.ImageUploadResponse
-import com.simohypers.limusic.kotlinytmusicscraper.models.response.DownloadProgress
 import com.simohypers.limusic.kotlinytmusicscraper.models.response.GetQueueResponse
 import com.simohypers.limusic.kotlinytmusicscraper.models.response.GetSearchSuggestionsResponse
 import com.simohypers.limusic.kotlinytmusicscraper.models.response.LikeStatus
@@ -115,11 +114,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.toLocalDateTime
@@ -2317,110 +2311,6 @@ class YouTube {
                         }
                 url.parameters["n"]
             }
-
-    fun download(
-        track: SongItem,
-        filePath: String,
-        videoId: String,
-        isVideo: Boolean = false,
-    ): Flow<DownloadProgress> =
-        channelFlow {
-            // Video if videoId is not null
-            trySend(DownloadProgress(0.01f))
-            player(videoId = videoId)
-                .onSuccess { playerResponse ->
-                    val audioFormat =
-                        listOf(
-                            playerResponse.second.streamingData
-                                ?.formats
-                                ?.filter { it.isAudio && it.url != null }
-                                ?.maxByOrNull { it.bitrate },
-                            playerResponse.second.streamingData
-                                ?.adaptiveFormats
-                                ?.filter { it.isAudio && it.url != null }
-                                ?.maxByOrNull { it.bitrate },
-                        ).maxByOrNull { it?.bitrate ?: 0 }
-                    val videoFormat =
-                        listOf(
-                            playerResponse.second.streamingData
-                                ?.formats
-                                ?.filter { !it.isAudio && it.url != null }
-                                ?.maxByOrNull { it.bitrate },
-                            playerResponse.second.streamingData
-                                ?.adaptiveFormats
-                                ?.filter { !it.isAudio && it.url != null }
-                                ?.maxByOrNull { it.bitrate },
-                        ).maxByOrNull { it?.bitrate ?: 0 }
-                    Logger.d(TAG, "Audio Format $audioFormat")
-                    Logger.d(TAG, "Video Format $videoFormat")
-                    val audioUrl =
-                        audioFormat?.url ?: run {
-                            trySend(DownloadProgress.failed("Audio format url is null"))
-                            return@channelFlow
-                        }
-                    if (isVideo) {
-                        runCatching {
-                            val videoUrl = videoFormat?.url ?: throw Exception("Video format url is null")
-                            val downloadAudioJob = ytMusic.download(audioUrl, ("$filePath.webm"))
-                            val downloadVideoJob = ytMusic.download(videoUrl, ("$filePath.mp4"))
-                            combine(downloadVideoJob, downloadAudioJob) { videoProgress, audioProgress ->
-                                Pair(videoProgress, audioProgress)
-                            }.collectLatest { (videoProgress, audioProgress) ->
-                                if (!videoProgress.first || !audioProgress.first) {
-                                    trySend(
-                                        DownloadProgress(
-                                            videoDownloadProgress = videoProgress.second,
-                                            audioDownloadProgress = audioProgress.second,
-                                            downloadSpeed = if (videoProgress.third != 0) videoProgress.third else audioProgress.third,
-                                        ),
-                                    )
-                                } else {
-                                    trySend(DownloadProgress.MERGING)
-                                    trySend(
-                                        ytMusic.mergeAudioVideoDownload(
-                                            filePath,
-                                        ),
-                                    )
-                                }
-                            }
-                        }.onSuccess {
-                            Logger.d(TAG, "Download Video Success")
-                        }.onFailure {
-                            Logger.w(TAG, "download: $it")
-                            trySend(DownloadProgress.failed(it.message ?: "Download failed"))
-                        }
-                    } else {
-                        // Song if url is not null
-                        runCatching {
-                            ytMusic
-                                .download(audioUrl, ("$filePath.webm"))
-                                .collect { downloadProgress ->
-                                    if (!downloadProgress.first) {
-                                        trySend(DownloadProgress(audioDownloadProgress = downloadProgress.second))
-                                    } else {
-                                        trySend(DownloadProgress(audioDownloadProgress = 1f, isDone = true))
-                                    }
-                                }
-                        }.onSuccess {
-                            Logger.d(TAG, "Download only Audio Success")
-                            // Convert to mp3
-                            trySend(
-                                ytMusic.saveAudioWithThumbnail(
-                                    filePath,
-                                    track,
-                                ),
-                            )
-                        }.onFailure { e ->
-                            Logger.w(TAG, "download: $e")
-                            trySend(DownloadProgress.failed(e.message ?: "Download failed"))
-                        }
-                    }
-                }.onFailure {
-                    Logger.w(TAG, "download: $it")
-                    Logger.d(TAG, "Player Response is null")
-                    trySend(DownloadProgress.failed(it.message ?: "Player response is null"))
-                }
-        }.flowOn(Dispatchers.IO)
 
     suspend fun is403Url(url: String) = ytMusic.is403Url(url)
 

@@ -17,6 +17,7 @@ import coil3.request.CachePolicy
 import coil3.request.crossfade
 import com.simohypers.limusic.common.AppIdentity
 import com.simohypers.limusic.common.Connectivity
+import com.simohypers.limusic.common.DownloadFolder
 import com.simohypers.limusic.common.watchConnectivity
 import com.simohypers.limusic.ktorext.dropIdleConnections
 import com.simohypers.limusic.data.di.loader.loadAllModules
@@ -71,6 +72,8 @@ class LimusicApplication :
         }
         configCrashlytics(this, BuildKonfig.sentryDsn)
         configLastfm(BuildKonfig.lastfmApiKey, BuildKonfig.lastfmSecret)
+        // Before Koin: the player and the launch download check read which songs are kept as files.
+        DownloadFolder.load(this)
         startKoin {
             androidLogger(level = Level.DEBUG)
             androidContext(this@LimusicApplication)
