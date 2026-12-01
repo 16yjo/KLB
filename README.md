@@ -195,6 +195,11 @@ The APKs land in `androidApp/build/outputs/apk/debug/`. Release builds sign with
 your own key: point `limusic.signing` in `local.properties` at a properties file
 holding `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
 
+KLB uses the Android package `com.klb.music` and installs alongside the original Limusic app.
+Reuse the same KLB key for in-place updates. On the configured Windows machine,
+the key and its properties file are stored in `%LOCALAPPDATA%\KLB\signing`.
+Keep both files outside version control.
+
 ---
 
 ## How It Works, Briefly

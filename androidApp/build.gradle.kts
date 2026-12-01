@@ -37,7 +37,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.limusic.android"
+        applicationId = "com.klb.music"
         minSdk = 26
         targetSdk = 36
         versionName =
@@ -97,7 +97,7 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            // The id stays com.limusic.android in every build type: it is the installed app.
+            // Use the same KLB signing key for debug and release builds when configured.
             signingConfig = signingConfigs.findByName("limusic") ?: signingConfigs.getByName("debug")
         }
     }

@@ -39,7 +39,7 @@ concurrency:
 env:
   # The certificate every installed copy was signed with. Android refuses an update signed by any
   # other key, so a build that doesn't match must never reach a release.
-  CERT_SHA256: 731e7326ea012e79a14e0df2317de14932cf0dd9b16f42ee8fb78e9e7d0906f8
+  CERT_SHA256: 6a31d0a2a844e3f5df3f33e1681dc53ecea1edb41a1faf9486f89cfef6dd0f27
 
 jobs:
   build:
@@ -118,7 +118,7 @@ jobs:
             apk="androidApp/build/outputs/apk/release/androidApp-$abi-release.apk"
             [ -f "$apk" ] || { echo "::error::missing $apk"; exit 1; }
             cert="$("$APKSIGNER" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
-            [ "$cert" = "$CERT_SHA256" ] || { echo "::error::$apk is signed with $cert, not the Limusic key"; exit 1; }
+            [ "$cert" = "$CERT_SHA256" ] || { echo "::error::$apk is signed with $cert, expected the KLB signing certificate"; exit 1; }
             cp "$apk" "out/limusic-$VERSION-$abi.apk"
           done
           ls -l out
