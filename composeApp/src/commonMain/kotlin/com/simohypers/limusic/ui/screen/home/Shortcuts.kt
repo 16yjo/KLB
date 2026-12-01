@@ -127,6 +127,7 @@ import limusic.composeapp.generated.resources.you
 fun ShortcutsSection(
     viewModel: HomeViewModel,
     navController: NavController,
+    compact: Boolean = false,
 ) {
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
     val overview by viewModel.libraryOverview.collectAsStateWithLifecycle()
@@ -152,7 +153,7 @@ fun ShortcutsSection(
                 modifier = Modifier.weight(1f),
             )
             // Adding is an action in the heading, not a tile, so a short last row stays short.
-            if (shortcuts.isNotEmpty() && shortcuts.size < Shortcut.MAX) {
+            if ((compact || shortcuts.isNotEmpty()) && shortcuts.size < Shortcut.MAX) {
                 Row(
                     modifier = Modifier.clip(RoundedCornerShape(50)).clickable { picking = true }.padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -164,7 +165,7 @@ fun ShortcutsSection(
             }
         }
         if (shortcuts.isEmpty()) {
-            EmptyShortcuts { picking = true }
+            if (!compact) EmptyShortcuts { picking = true }
         } else {
             shortcuts.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

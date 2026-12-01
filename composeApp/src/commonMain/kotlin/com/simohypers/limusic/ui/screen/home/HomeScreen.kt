@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -110,6 +112,7 @@ import com.simohypers.limusic.getPlatform
 import com.simohypers.limusic.ui.component.CenterLoadingBox
 import com.simohypers.limusic.ui.component.Chip
 import com.simohypers.limusic.ui.component.EndOfPage
+import com.simohypers.limusic.ui.component.HomeCompactPicks
 import com.simohypers.limusic.ui.component.HomeDiscoverSection
 import com.simohypers.limusic.ui.component.HomeItem
 import com.simohypers.limusic.ui.component.HomeItemContentPlaylist
@@ -124,6 +127,7 @@ import com.simohypers.limusic.ui.component.QuickPicksItem
 import com.simohypers.limusic.ui.component.RippleIconButton
 import com.simohypers.limusic.ui.component.homeCardAspectRatio
 import com.simohypers.limusic.ui.component.rememberHolderPainter
+import com.simohypers.limusic.ui.icon.Favorite
 import com.simohypers.limusic.ui.icon.Settings
 import com.simohypers.limusic.ui.icon.LimusicIcons
 import com.simohypers.limusic.ui.icon.Tune
@@ -169,6 +173,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import limusic.composeapp.generated.resources.Res
 import limusic.composeapp.generated.resources.home_kind_quick_picks
 import limusic.composeapp.generated.resources.all
+import limusic.composeapp.generated.resources.app_name
+import limusic.composeapp.generated.resources.liked_songs
 import limusic.composeapp.generated.resources.all_hidden
 import limusic.composeapp.generated.resources.chart
 import limusic.composeapp.generated.resources.commute
@@ -227,6 +233,7 @@ fun HomeScreen(
     val homeData = remember(homeItems) { homeItems.sortedByDescending { it.isQuickPicks() } }
     val params by viewModel.params.collectAsStateWithLifecycle()
     val layout by viewModel.homeLayout.collectAsStateWithLifecycle()
+    val compactHome = getPlatform() != Platform.Desktop && getScreenSizeInfo().wDP < 600
     // Every shelf the feed sends, in the order Edit Home set, ours ahead of YouTube's as on desktop.
     // Known kinds are keyed by kind, so hiding or moving one holds in every language; the rest by
     // title. Dropping the rest when signed in also dropped every known shelf whose title the table
@@ -445,37 +452,46 @@ fun HomeScreen(
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
+                                    if (index == 0 && compactHome && params == null) {
+                                        HomeLikesBanner {
+                                            navController.navigate(
+                                                LibraryDynamicPlaylistDestination(type = LibraryDynamicPlaylistType.Favorite.toStringParams()),
+                                            )
+                                        }
+                                        Spacer(Modifier.height(10.dp))
+                                    }
                                     val item = (block as? HomeBlock.Shelf)?.item
-                                    // Quick picks takes the hero carousel and the song-card shelves ("Your
-                                    // daily discover") take the 4-row list, swapped from upstream.
                                     if (item == null) {
-                                        ShortcutsSection(viewModel, navController)
+                                        ShortcutsSection(viewModel, navController, compact = compactHome)
                                     } else if ((block as HomeBlock.Shelf).kind == "quick_picks") {
-                                        HomeDiscoverSection(
-                                            // The last "artist" on a Quick picks row is the album. Our own
-                                            // name, whatever YouTube calls the shelf ("Song mixes" on some accounts).
-                                            data =
-                                                item.copy(
-                                                    title = stringResource(Res.string.home_kind_quick_picks),
-                                                    contents =
-                                                        item.contents.mapNotNull { ct ->
-                                                            ct?.copy(artists = ct.artists?.let { art -> if (art.size > 1) art.dropLast(1) else art })
-                                                        },
-                                                ),
-                                            navController = navController,
-                                            homeViewModel = viewModel,
+                                        // The last artist field on a Quick picks row contains the album name.
+                                        val picks = item.copy(
+                                            title = stringResource(Res.string.home_kind_quick_picks),
+                                            contents = item.contents.mapNotNull { song ->
+                                                song?.copy(artists = song.artists?.let { if (it.size > 1) it.dropLast(1) else it })
+                                            },
                                         )
+                                        if (compactHome) {
+                                            HomeCompactPicks(picks, navController, viewModel)
+                                        } else {
+                                            HomeDiscoverSection(picks, navController, viewModel)
+                                        }
+                                    } else if (compactHome && item.isSongCardShelf()) {
+                                        HomeCompactPicks(item, navController, viewModel)
                                     } else if (item.isSongCardShelf()) {
                                         QuickPicks(
                                             homeItem = item,
                                             navController = navController,
                                             viewModel = viewModel,
                                         )
+                                    } else if (compactHome && layout.cards == HomeLayout.CardSize.MEDIUM) {
+                                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                            CompositionLocalProvider(LocalHomeCardSize provides (maxWidth / 2 - 20.dp)) {
+                                                HomeItem(navController = navController, data = item)
+                                            }
+                                        }
                                     } else {
-                                        HomeItem(
-                                            navController = navController,
-                                            data = item,
-                                        )
+                                        HomeItem(navController = navController, data = item)
                                     }
                                 }
                             }
@@ -544,6 +560,7 @@ fun HomeScreen(
                 ) {
                     HomeTopAppBar(
                         account = accountInfo,
+                        compact = compactHome,
                         onAvatarClick = { showAccounts = true },
                         onListenTogether = { navController.navigate(ListenTogetherDestination) },
                         onSettings = { navController.navigate(SettingsDestination) },
@@ -665,6 +682,28 @@ private fun HomeLayout.CardSize.width(): Dp =
         HomeLayout.CardSize.LARGE -> 200.dp
     }
 
+@Composable
+private fun HomeLikesBanner(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(23.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth().height(62.dp).clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF6141A8), Color(0xFF38216A), Color(0xFF291F48))))
+            .border(1.dp, Color(0xFFC7AFFF).copy(alpha = 0.32f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LimusicIcons.Favorite, contentDescription = null, tint = Color(0xFFF0DFFF), modifier = Modifier.size(20.dp))
+        }
+        Text(stringResource(Res.string.liked_songs), style = typo().titleMedium, color = Color.White)
+    }
+}
+
 /** Avatar, desktop's greeting, Listen Together and Settings. The avatar opens the account picker. */
 @Composable
 fun HomeTopAppBar(
@@ -672,7 +711,34 @@ fun HomeTopAppBar(
     onAvatarClick: () -> Unit,
     onListenTogether: () -> Unit,
     onSettings: () -> Unit,
+    compact: Boolean = false,
 ) {
+    if (compact) {
+        val colors = MaterialTheme.colorScheme
+        val shape = RoundedCornerShape(22.dp)
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(horizontal = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(Res.string.app_name),
+                style = typo().headlineLarge,
+                color = colors.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                Modifier.clip(shape).background(colors.surfaceContainerHigh.copy(alpha = 0.64f))
+                    .border(0.5.dp, colors.outlineVariant, shape),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ListenTogetherIconButton(onListenTogether)
+                RippleIconButton(imageVector = LimusicIcons.Settings, tint = colors.onBackground, onClick = onSettings)
+            }
+            Spacer(Modifier.width(10.dp))
+            Avatar(account?.second, 44.dp, Modifier.clickable(onClick = onAvatarClick))
+        }
+        return
+    }
     // Fixed at first composition, as on desktop: a greeting that flips mid-session is uncanny.
     val hour = remember { now().time.hour }
     val daypart =

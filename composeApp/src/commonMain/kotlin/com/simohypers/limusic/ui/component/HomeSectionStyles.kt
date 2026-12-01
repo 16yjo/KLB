@@ -1,6 +1,17 @@
 package com.simohypers.limusic.ui.component
 
 import com.simohypers.limusic.ui.theme.rounded
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -182,3 +193,73 @@ private fun CarouselItemDrawInfo.heroFraction(): Float =
 
 @OptIn(ExperimentalMaterial3Api::class)
 private fun CarouselItemDrawInfo.isHero(): Boolean = heroFraction() > 0.9f
+
+/** Two visible columns, with the rest of the shelf available by swiping. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun HomeCompactPicks(
+    data: HomeItem,
+    navController: NavController,
+    homeViewModel: HomeViewModel,
+) {
+    val groups = remember(data.contents) { data.contents.filterNotNull().chunked(2) }
+    if (groups.isEmpty()) return
+    var selected by remember { mutableStateOf<Track?>(null) }
+    selected?.let { track ->
+        NowPlayingBottomSheet(
+            onDismiss = { selected = null },
+            song = track.toSongEntity(),
+            navController = navController,
+        )
+    }
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HomeSectionHeader(data = data, navController = navController, onPlayAll = { homeViewModel.playAll(data) })
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val cellWidth = (maxWidth - 8.dp) / 2
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(groups) { songs ->
+                    Column(Modifier.width(cellWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        songs.forEach { song ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .clip(shape)
+                                    .background(colors.surfaceContainerHigh.copy(alpha = 0.84f))
+                                    .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.65f), shape)
+                                    .combinedClickable(
+                                        onClick = { song.openHomeItem(navController, homeViewModel) },
+                                        onLongClick = { selected = song.toTrack() },
+                                    )
+                                    .padding(horizontal = 7.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AsyncImage(
+                                    model = song.thumbnails.lastOrNull()?.url,
+                                    contentDescription = null,
+                                    placeholder = rememberHolderPainter(),
+                                    error = rememberHolderPainter(),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(36.dp).clip(CircleShape),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(song.title, style = typo().titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val artist = song.artists.toListName().connectArtists()
+                                    if (artist.isNotBlank()) {
+                                        Text(
+                                            artist, style = typo().bodySmall, color = colors.onSurfaceVariant,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
