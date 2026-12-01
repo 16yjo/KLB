@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
+import com.simohypers.limusic.common.AudioFiles
 import com.simohypers.limusic.common.AppVisible
 import com.simohypers.limusic.media3.extension.isFullyCached
 import com.simohypers.limusic.domain.data.player.AudioOutput
@@ -702,7 +703,7 @@ internal class CrossfadeExoPlayerAdapter(
 
     /** A download plays with no network, so it holds no Wi-Fi lock (issue #7). */
     private fun wakeModeFor(cacheKey: String?): Int =
-        if (cacheKey != null && downloadCache.isFullyCached(cacheKey, 0L)) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK
+        if (cacheKey != null && (downloadCache.isFullyCached(cacheKey, 0L) || cacheKey in AudioFiles.files.value)) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK
 
     // ========== Playback Control ==========
 

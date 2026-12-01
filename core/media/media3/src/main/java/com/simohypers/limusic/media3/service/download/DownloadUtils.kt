@@ -31,6 +31,7 @@ import com.simohypers.limusic.domain.data.model.lyrics.LyricsSource
 import com.simohypers.limusic.domain.data.player.PlaybackRefusals
 import com.simohypers.limusic.domain.data.player.UnreachableStreams
 import com.simohypers.limusic.common.Connectivity
+import com.simohypers.limusic.common.AudioFiles
 import com.simohypers.limusic.media3.service.mediasourcefactory.StreamUnreachableException
 import com.simohypers.limusic.media3.service.mediasourcefactory.isNetworkFailure
 import com.simohypers.limusic.domain.extension.now
@@ -51,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -82,6 +84,7 @@ internal class DownloadUtils(
     private val mainScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val resolveLock = Mutex()
     private var lastLookupAt = 0L
+    private val audioFiles = AudioFileSaver(context, downloadCache, songRepository)
 
     private val dataSourceFactory =
         ResolvingDataSource.Factory(
@@ -419,6 +422,15 @@ internal class DownloadUtils(
             }
         }
         mainScope.launch { Connectivity.reconnects().collect { retryNetworkFailures() } }
+        coroutineScope.launch {
+            // A file deleted or renamed outside the app takes its download with it.
+            audioFiles.gone().takeIf { it.isNotEmpty() }?.let { ids ->
+                Logger.i("Download", "${ids.size} audio file(s) gone from their folder")
+                withContext(Dispatchers.Main) { ids.forEach(downloadManager::removeDownload) }
+            }
+            // At launch and on each new pick: the downloads that aren't where downloads live.
+            AudioFiles.folder.collectLatest { audioFiles.moveAll() }
+        }
         mainScope.launch {
             dataStoreManager.downloadWifiOnly.distinctUntilChanged().collect {
                 downloadManager.requirements =
@@ -454,6 +466,7 @@ internal class DownloadUtils(
                                 playerCache.removeResource(id)
                                 val song = songRepository.getSongById(id).firstOrNull()
                                 saveCover(song?.thumbnails)
+                                song?.let { audioFiles.move(it) }
                                 song?.let { saveLyrics(it) }
                             }
                             _queue.update { it.copy(done = it.done + 1) }
@@ -483,6 +496,7 @@ internal class DownloadUtils(
                     val id = download.request.id
                     if (id.startsWith(MERGING_DATA_TYPE.VIDEO)) return
                     states.remove(id)
+                    coroutineScope.launch { audioFiles.delete(id) }
                     updateQueue()
                     write(id)
                 }

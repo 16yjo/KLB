@@ -3,7 +3,6 @@ package com.simohypers.limusic.kotlinytmusicscraper
 import com.simohypers.limusic.domain.extension.now
 import com.simohypers.limusic.kotlinytmusicscraper.extractor.Extractor
 import com.simohypers.limusic.kotlinytmusicscraper.models.Context
-import com.simohypers.limusic.kotlinytmusicscraper.models.SongItem
 import com.simohypers.limusic.kotlinytmusicscraper.models.WatchEndpoint
 import com.simohypers.limusic.kotlinytmusicscraper.models.YouTubeClient
 import com.simohypers.limusic.kotlinytmusicscraper.models.YouTubeClient.Companion.ANDROID
@@ -24,7 +23,6 @@ import com.simohypers.limusic.kotlinytmusicscraper.models.body.SubscribeBody
 import com.simohypers.limusic.kotlinytmusicscraper.models.body.NextBody
 import com.simohypers.limusic.kotlinytmusicscraper.models.body.PlayerBody
 import com.simohypers.limusic.kotlinytmusicscraper.models.body.SearchBody
-import com.simohypers.limusic.kotlinytmusicscraper.models.response.DownloadProgress
 import com.simohypers.limusic.kotlinytmusicscraper.parser.closeToContributionsAction
 import com.simohypers.limusic.kotlinytmusicscraper.parser.createCollaborationInviteLinkAction
 import com.simohypers.limusic.kotlinytmusicscraper.utils.parseCookieString
@@ -71,8 +69,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -84,7 +80,6 @@ import nl.adaptivity.xmlutil.serialization.XML
 import okio.FileSystem
 import okio.IOException
 import okio.Path
-import okio.Path.Companion.toPath
 import okio.SYSTEM
 import okio.buffer
 import okio.use
@@ -94,7 +89,6 @@ private const val TAG = "YouTubeScraperClient"
 private const val DOWNLOAD_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-private const val DEFAULT_PARALLEL_DOWNLOADS = 4
 private const val CHUNK_SIZE = 1024L * 1024L // 1MB per chunk
 
 class Ytmusic {
@@ -105,18 +99,6 @@ class Ytmusic {
             encodeDefaults = true
         }
     private var httpClient = createClient()
-    private var downloadClient: HttpClient? = null
-
-    private fun getDownloadClient(): HttpClient =
-        downloadClient ?: HttpClient(getEngine()) {
-            expectSuccess = true
-            install(HttpRedirect) {
-                checkHttpMethod = false
-                allowHttpsDowngrade = true
-            }
-            // Disable logging for download - significantly improves performance
-            // Note: Don't install Logging plugin for download client
-        }.also { downloadClient = it }
 
     var cookiePath: Path? = null
 
@@ -335,13 +317,6 @@ class Ytmusic {
         }
 
     fun getLiveHlsUrl(videoId: String): String? = extractor.liveHlsUrl(videoId)
-
-    fun mergeAudioVideoDownload(filePath: String): DownloadProgress = extractor.mergeAudioVideoDownload(filePath)
-
-    fun saveAudioWithThumbnail(
-        filePath: String,
-        track: SongItem,
-    ) = extractor.saveAudioWithThumbnail(filePath, track)
 
     suspend fun search(
         client: YouTubeClient,
@@ -944,80 +919,6 @@ class Ytmusic {
             ),
         )
     }
-
-    fun download(
-        url: String,
-        pathString: String,
-        maxRetries: Int = 3,
-        parallelDownloads: Int = DEFAULT_PARALLEL_DOWNLOADS,
-    ): Flow<Triple<Boolean, Float, Int>> =
-        channelFlow {
-            val fileSystem = FileSystem.SYSTEM
-            val path = pathString.toPath()
-            val downloadBufferSize = 256 * 1024
-
-            with(getDownloadClient()) {
-                var lastException: Throwable? = null
-
-                // First, check if server supports Range requests
-                val supportsRange =
-                    try {
-                        val rangeResponse =
-                            head(url) {
-                                header("User-Agent", DOWNLOAD_USER_AGENT)
-                                header("Range", "bytes=0-0")
-                            }
-                        rangeResponse.headers["Content-Range"] != null ||
-                            rangeResponse.status.value in 200..299
-                    } catch (e: Exception) {
-                        false
-                    }
-
-                // Get file size
-                val fileSize =
-                    try {
-                        head(url) {
-                            header("User-Agent", DOWNLOAD_USER_AGENT)
-                        }.headers[HttpHeaders.ContentLength]?.toLong() ?: 0L
-                    } catch (e: Exception) {
-                        0L
-                    }
-
-                // If server supports Range and file is large enough, use parallel download
-                if (supportsRange && fileSize > CHUNK_SIZE * 2) {
-                    parallelDownload(
-                        url = url,
-                        path = path,
-                        fileSize = fileSize,
-                        parallelDownloads = parallelDownloads,
-                        downloadBufferSize = downloadBufferSize,
-                        maxRetries = maxRetries,
-                        onProgress = { downloaded, speed ->
-                            trySend(Triple(false, downloaded, speed))
-                        },
-                        onComplete = { success, exception ->
-                            lastException = exception
-                            trySend(Triple(true, if (success) 1f else 0f, 0))
-                        },
-                    )
-                } else {
-                    // Fallback to single-threaded download
-                    singleThreadedDownload(
-                        url = url,
-                        path = path,
-                        maxRetries = maxRetries,
-                        downloadBufferSize = downloadBufferSize,
-                        onProgress = { downloaded, speed ->
-                            trySend(Triple(false, downloaded, speed))
-                        },
-                        onComplete = { success, exception ->
-                            lastException = exception
-                            trySend(Triple(true, if (success) 1f else 0f, 0))
-                        },
-                    )
-                }
-            }
-        }
 
     private suspend fun HttpClient.parallelDownload(
         url: String,

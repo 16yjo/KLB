@@ -22,13 +22,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.produceState
 import com.simohypers.limusic.ui.icon.ArrowForwardIos
 import limusic.composeapp.generated.resources.go_to_artist
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import com.simohypers.limusic.ui.theme.rounded
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.MarqueeAnimationMode
@@ -41,7 +37,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -69,23 +64,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
-import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -93,7 +81,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -112,11 +99,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,9 +116,7 @@ import coil3.request.crossfade
 import com.simohypers.limusic.domain.data.entities.DownloadState
 import com.simohypers.limusic.domain.data.entities.LocalPlaylistEntity
 import com.simohypers.limusic.domain.data.entities.SongEntity
-import com.simohypers.limusic.domain.data.model.download.DownloadProgress
 import com.simohypers.limusic.domain.data.model.searchResult.playlists.PlaylistsResult
-import com.simohypers.limusic.domain.data.model.searchResult.songs.Artist
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.mediaservice.handler.MediaPlayerHandler
 import com.simohypers.limusic.domain.utils.connectArtists
@@ -183,7 +166,6 @@ import com.simohypers.limusic.ui.icon.ThumbDownOutlined
 import com.simohypers.limusic.ui.navigation.destination.list.AlbumDestination
 import com.simohypers.limusic.ui.navigation.destination.list.ArtistDestination
 import com.simohypers.limusic.ui.theme.AppThemeContent
-import com.simohypers.limusic.ui.theme.seed
 import com.simohypers.limusic.ui.theme.typo
 import com.simohypers.limusic.viewModel.NowPlayingBottomSheetUIEvent
 import com.simohypers.limusic.viewModel.NowPlayingBottomSheetViewModel
@@ -203,7 +185,6 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import limusic.composeapp.generated.resources.Res
 import limusic.composeapp.generated.resources.liked_songs_count
-import limusic.composeapp.generated.resources.add_to_a_playlist
 import limusic.composeapp.generated.resources.download_missing
 import limusic.composeapp.generated.resources.download_missing_rereads
 import limusic.composeapp.generated.resources.download_progress_text
@@ -233,25 +214,17 @@ import limusic.composeapp.generated.resources.delete_from_queue
 import limusic.composeapp.generated.resources.delete_playlist
 import limusic.composeapp.generated.resources.delete_song_from_playlist
 import limusic.composeapp.generated.resources.download
-import limusic.composeapp.generated.resources.download_speed
-import limusic.composeapp.generated.resources.download_this_song_video_file_to_your_device
 import limusic.composeapp.generated.resources.downloaded
 import limusic.composeapp.generated.resources.downloading
-import limusic.composeapp.generated.resources.downloading_audio
-import limusic.composeapp.generated.resources.downloading_video
 import limusic.composeapp.generated.resources.edit_playlist
-import limusic.composeapp.generated.resources.error_occurred
 import limusic.composeapp.generated.resources.itag
 import limusic.composeapp.generated.resources.key
 import limusic.composeapp.generated.resources.like
 import limusic.composeapp.generated.resources.liked
 import limusic.composeapp.generated.resources.list_all_cookies_of_this_page
-import limusic.composeapp.generated.resources.merging_audio_and_video
 import limusic.composeapp.generated.resources.move_to_play_next
-import limusic.composeapp.generated.resources.no_album
 import limusic.composeapp.generated.resources.new_playlist
 import limusic.composeapp.generated.resources.no_results_found
-import limusic.composeapp.generated.resources.ok
 import limusic.composeapp.generated.resources.pitch
 import limusic.composeapp.generated.resources.play
 import limusic.composeapp.generated.resources.play_next
@@ -275,8 +248,6 @@ import limusic.composeapp.generated.resources.sleep_minutes
 import limusic.composeapp.generated.resources.sleep_timer
 import limusic.composeapp.generated.resources.sleep_timer_end_of_song
 import limusic.composeapp.generated.resources.sleep_timer_off
-import limusic.composeapp.generated.resources.sleep_timer_set_error
-import limusic.composeapp.generated.resources.sleep_timer_warning
 import limusic.composeapp.generated.resources.song_info
 import limusic.composeapp.generated.resources.song_info_likes
 import limusic.composeapp.generated.resources.song_info_loudness
@@ -286,11 +257,7 @@ import limusic.composeapp.generated.resources.song_info_size
 import limusic.composeapp.generated.resources.song_info_source
 import limusic.composeapp.generated.resources.song_info_stream
 import limusic.composeapp.generated.resources.song_info_uploaded
-import limusic.composeapp.generated.resources.sort_by
 import limusic.composeapp.generated.resources.start_radio
-import limusic.composeapp.generated.resources.to_download_folder
-import limusic.composeapp.generated.resources.warning
-import limusic.composeapp.generated.resources.yes
 import limusic.composeapp.generated.resources.your_playlists
 import limusic.composeapp.generated.resources.your_youtube_cookie
 import limusic.composeapp.generated.resources.your_youtube_playlists
@@ -322,7 +289,6 @@ fun InfoPlayerBottomSheet(
         val songEntity by sharedViewModel.nowPlayingState.map { it?.songEntity }.collectAsState(null)
         val format by sharedViewModel.format.collectAsState(null)
         val extractSource by sharedViewModel.extractSource.collectAsState()
-        val downloadProgress by sharedViewModel.downloadFileProgress.collectAsStateWithLifecycle()
         val timeline by sharedViewModel.timeline.collectAsStateWithLifecycle()
         val uriHandler = LocalUriHandler.current
 
@@ -335,132 +301,6 @@ fun InfoPlayerBottomSheet(
             scrimColor = Color.Black.copy(alpha = .5f),
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         ) {
-            // This dialog MUST stay inside the sheet's content lambda. A Dialog is its own window
-            // (Android ComponentDialog) / scene layer (skiko), so nothing in the layout tree orders
-            // it — the layer attached LAST wins, and DisposableEffects attach in composition order.
-            // Written as a sibling BEFORE ModalBottomSheet it lost to the sheet whenever both entered
-            // composition in the same pass: reopening the sheet mid-download, or an Android config
-            // change (downloadProgress lives in the ViewModel, so it survives this composable leaving).
-            // Nested here, the sheet's layer necessarily exists first, so the dialog is always on top.
-            if (downloadProgress != DownloadProgress.INIT) {
-                BasicAlertDialog(
-                    onDismissRequest = { },
-                    modifier = Modifier.wrapContentSize(),
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        color = rememberSurfaceDarkColors().container,
-                        tonalElevation = AlertDialogDefaults.TonalElevation,
-                        shadowElevation = 1.dp,
-                    ) {
-                        Column(
-                            Modifier.padding(
-                                horizontal = 20.dp,
-                                vertical = 20.dp,
-                            ),
-                        ) {
-                            Text(
-                                stringResource(Res.string.downloading),
-                                style = typo().headlineMedium,
-                            )
-                            Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (!downloadProgress.isDone && !downloadProgress.isError) {
-                                    LimusicLoader(Modifier.size(40.dp))
-                                    Spacer(Modifier.size(15.dp))
-                                }
-                                Crossfade(downloadProgress) {
-                                    if (it.isMerging) {
-                                        Text(
-                                            text = stringResource(Res.string.merging_audio_and_video),
-                                            modifier = Modifier.padding(vertical = 5.dp),
-                                            style = typo().bodyMedium,
-                                        )
-                                    } else if (it.isError) {
-                                        Column {
-                                            Text(
-                                                text = stringResource(Res.string.error_occurred),
-                                                modifier = Modifier.padding(vertical = 5.dp),
-                                                style = typo().bodyMedium,
-                                            )
-                                            Text(
-                                                text = downloadProgress.errorMessage,
-                                                modifier = Modifier.padding(bottom = 5.dp),
-                                                maxLines = 2,
-                                                style = typo().bodyMedium,
-                                            )
-                                        }
-                                    } else if (it.isDone) {
-                                        Text(
-                                            text =
-                                                stringResource(Res.string.downloaded) +
-                                                    stringResource(Res.string.to_download_folder)
-                                                        .replace("\"", ""),
-                                            modifier = Modifier.padding(vertical = 5.dp),
-                                            style = typo().bodyMedium,
-                                        )
-                                    } else {
-                                        Column {
-                                            if (it.audioDownloadProgress != 0f) {
-                                                Text(
-                                                    text =
-                                                        stringResource(
-                                                            Res.string.downloading_audio,
-                                                            (downloadProgress.audioDownloadProgress * 100).toString() + "%",
-                                                        ),
-                                                    modifier = Modifier.padding(vertical = 5.dp),
-                                                    style = typo().bodyMedium,
-                                                )
-                                            }
-                                            if (it.videoDownloadProgress != 0f) {
-                                                Text(
-                                                    text =
-                                                        stringResource(
-                                                            Res.string.downloading_video,
-                                                            (downloadProgress.videoDownloadProgress * 100).toString() + "%",
-                                                        ),
-                                                    modifier = Modifier.padding(vertical = 5.dp),
-                                                    style = typo().bodyMedium,
-                                                )
-                                            }
-                                            if (downloadProgress.downloadSpeed != 0) {
-                                                Text(
-                                                    text =
-                                                        stringResource(
-                                                            Res.string.download_speed,
-                                                            downloadProgress.downloadSpeed.toString() + " kb/s",
-                                                        ),
-                                                    modifier = Modifier.padding(vertical = 5.dp),
-                                                    style = typo().bodyMedium,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Crossfade(downloadProgress) {
-                                if (it.isError) {
-                                    Column {
-                                        Spacer(Modifier.height(10.dp))
-                                        OutlinedButton(onClick = {
-                                            sharedViewModel.downloadFileDone()
-                                        }) { Text(stringResource(Res.string.ok)) }
-                                    }
-                                }
-                                if (it.isDone) {
-                                    Column {
-                                        Spacer(Modifier.height(10.dp))
-                                        OutlinedButton(onClick = {
-                                            sharedViewModel.downloadFileDone()
-                                        }) { Text(stringResource(Res.string.ok)) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // Rows with nothing to show are left out: BPM and key only come with Tidal streams, likes never.
             val info = screenDataState.songInfoData
             val about =
@@ -615,20 +455,6 @@ fun InfoPlayerBottomSheet(
                                 }
                             }
                         }
-                    }
-                    OutlinedButton(
-                        enabled = screenDataState.bitmap != null,
-                        onClick = {
-                            sharedViewModel.downloadFile(
-                                bitmap = screenDataState.bitmap ?: return@OutlinedButton,
-                            )
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 16.dp, bottom = 8.dp),
-                    ) {
-                        Text(text = stringResource(Res.string.download_this_song_video_file_to_your_device))
                     }
 
                     EndOfModalBottomSheet()

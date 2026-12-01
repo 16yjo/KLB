@@ -25,7 +25,6 @@ import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.data.entities.SongInfoEntity
 import com.simohypers.limusic.domain.data.model.browse.album.Track
 import com.simohypers.limusic.domain.data.model.canvas.CanvasResult
-import com.simohypers.limusic.domain.data.model.download.DownloadProgress
 import com.simohypers.limusic.domain.data.model.intent.GenericIntent
 import com.simohypers.limusic.domain.data.model.metadata.Lyrics
 import com.simohypers.limusic.domain.data.model.streams.TimeLine
@@ -57,8 +56,6 @@ import com.simohypers.limusic.domain.utils.toLyrics
 import com.simohypers.limusic.domain.utils.toTrack
 import com.simohypers.limusic.logger.LogLevel
 import com.simohypers.limusic.logger.Logger
-import com.simohypers.limusic.expect.getDownloadFolderPath
-import com.simohypers.limusic.expect.ui.toByteArray
 import com.simohypers.limusic.utils.VersionManager
 import com.simohypers.limusic.viewModel.base.BaseViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -107,7 +104,6 @@ import limusic.composeapp.generated.resources.login_success
 import limusic.composeapp.generated.resources.play_next
 import limusic.composeapp.generated.resources.shared
 import limusic.composeapp.generated.resources.youtube_write_failed
-import java.io.FileOutputStream
 import kotlin.reflect.KClass
 
 
@@ -1426,44 +1422,6 @@ class SharedViewModel(
 
     fun reloadDestinationDone() {
         _reloadDestination.value = null
-    }
-
-    private var _downloadFileProgress = MutableStateFlow<DownloadProgress>(DownloadProgress.INIT)
-    val downloadFileProgress: StateFlow<DownloadProgress> get() = _downloadFileProgress
-
-    fun downloadFile(bitmap: ImageBitmap) {
-        val fileName =
-            "${nowPlayingScreenData.value.nowPlayingTitle} - ${nowPlayingScreenData.value.artistName}"
-                .replace(Regex("""[|\\?*<":>]"""), "")
-                .replace(" ", "_")
-        val path =
-            "${getDownloadFolderPath()}/$fileName"
-        viewModelScope.launch {
-            nowPlayingState.value?.track?.let { track ->
-                val bytesArray = bitmap.toByteArray()
-                try {
-                    val fileOutputStream = FileOutputStream("$path.jpg")
-                    fileOutputStream.write(bytesArray)
-                    fileOutputStream.close()
-                    Logger.d(tag, "Thumbnail saved to $path.jpg")
-                } catch (e: Exception) {
-                    throw RuntimeException(e)
-                }
-                songRepository
-                    .downloadToFile(
-                        track = track,
-                        videoId = track.videoId,
-                        path = path,
-                        isVideo = nowPlayingScreenData.value.isVideo && getVideo.value,
-                    ).collectLatest {
-                        _downloadFileProgress.value = it
-                    }
-            }
-        }
-    }
-
-    fun downloadFileDone() {
-        _downloadFileProgress.value = DownloadProgress.INIT
     }
 
     fun setBitmap(bitmap: ImageBitmap?) {

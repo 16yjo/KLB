@@ -452,13 +452,8 @@
     <string name="playback_speed_pitch_disabled"><![CDATA[Playback speed & pitch (disabled when crossfade is enabled)]]></string>
     <string name="playback_speed">Playback speed</string>
     <string name="pitch">Pitch</string>
-    <string name="merging_audio_and_video">Merging audio and video</string>
     <string name="error_occurred">Error occurred</string>
-    <string name="downloading_audio">Downloading audio: %1$s </string>
-    <string name="downloading_video">Downloading video: %1$s </string>
     <string name="ok">OK</string>
-    <string name="to_download_folder">" to Download folder"</string>
-    <string name="download_speed">Download speed:  %1$s </string>
     <string name="shuffle">Shuffle</string>
     <string name="shuffle_hint">These songs in random order</string>
     <string name="dynamic_shuffle">Dynamic shuffle</string>
@@ -472,7 +467,6 @@
     <string name="your_youtube_cookie">Your YouTube Cookie</string>
     <string name="can_not_be_empty">Can not be empty</string>
     <string name="processing">Processing</string>
-    <string name="download_this_song_video_file_to_your_device">Download this song/video file to your device</string>
     <string name="kill_service_on_exit">Stop playback when closing the app</string>
     <string name="kill_service_on_exit_description">Closing the app stops the music instead of letting it play on in the background.</string>
     <string name="crossfade">Crossfade</string>
@@ -731,6 +725,11 @@
     <string name="settings_data">Data</string>
     <string name="settings_data_hint">Downloads, cache, history, backup</string>
     <string name="settings_downloads">Downloads</string>
+    <string name="download_location">Download location</string>
+    <string name="download_location_app">App storage</string>
+    <string name="download_location_folder">A folder you pick</string>
+    <string name="download_location_message">In a folder, each download is an audio file other apps can play too. Songs already downloaded move to the new place.</string>
+    <string name="download_location_moving">%1$d to move</string>
     <string name="settings_about_hint">Version, credits, app log</string>
     <string name="developer_name" translatable="false">SimoHypers</string>
     <string name="credit_license">Limusic comes with no warranty. You may share and change it under the GNU General Public License v3.</string>

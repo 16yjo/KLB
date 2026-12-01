@@ -41,6 +41,7 @@ import androidx.media3.extractor.flac.FlacExtractor
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.ogg.OggExtractor
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import com.simohypers.limusic.common.Config.CANVAS_CACHE
@@ -53,6 +54,7 @@ import com.simohypers.limusic.domain.data.player.HlsAudioFallbacks
 import com.simohypers.limusic.domain.data.player.LiveStreamRegistry
 import com.simohypers.limusic.domain.data.player.PlaybackRefusals
 import com.simohypers.limusic.domain.data.player.UnreachableStreams
+import com.simohypers.limusic.common.AudioFiles
 import com.simohypers.limusic.common.Connectivity
 import com.simohypers.limusic.domain.extension.now
 import com.simohypers.limusic.domain.manager.DataStoreManager
@@ -248,6 +250,7 @@ private val mediaServiceModule =
 
 @UnstableApi
 private fun provideResolvingDataSourceFactory(
+    context: Context,
     cacheDataSourceFactory: CacheDataSource.Factory,
     downloadCache: SimpleCache,
     playerCache: SimpleCache,
@@ -266,6 +269,17 @@ private fun provideResolvingDataSourceFactory(
         Logger.d("Stream", mediaId)
         Logger.d("Stream", mediaId.startsWith(MERGING_DATA_TYPE.VIDEO).toString())
         // A play off the disk gets its watch-history ping from StreamRepository.takePlaybackPing.
+        // A download kept as an audio file plays from it, and streams once the file is gone. Left
+        // unbounded, unlike every other branch here, so neither cache keeps a copy
+        // (FLAG_IGNORE_CACHE_FOR_UNSET_LENGTH_REQUESTS in provideCacheDataSource).
+        if (mediaId == videoId) {
+            AudioFiles.files.value[mediaId]?.uri?.toUri()?.let { file ->
+                if (runCatching { context.contentResolver.openAssetFileDescriptor(file, "r")?.use { true } }.getOrNull() == true) {
+                    if (dataSpec.position == 0L) Logger.i("Stream", "$mediaId: audio from its file")
+                    return@Factory dataSpec.withUri(file)
+                }
+            }
+        }
         if (downloadCache.isFullyCached(mediaId, dataSpec.position)) {
             if (dataSpec.position == 0L) Logger.i("Stream", "$mediaId: audio from the download")
             return@Factory dataSpec.subrange(dataSpec.uriPositionOffset, chunkLength)
@@ -384,6 +398,8 @@ private fun provideExtractorFactory(): ExtractorsFactory =
             Mp4Extractor(
                 DefaultSubtitleParserFactory(),
             ),
+            // A download kept as an .opus file, or moved back into the cache from one.
+            OggExtractor(),
         )
     }
 
@@ -398,6 +414,7 @@ private fun provideMediaSourceFactory(
 ): DefaultMediaSourceFactory =
     DefaultMediaSourceFactory(
         provideResolvingDataSourceFactory(
+            context,
             provideCacheDataSource(
                 downloadCache,
                 playerCache,
@@ -514,9 +531,10 @@ private fun provideCacheDataSource(
             CacheDataSource
                 .Factory()
                 .setCache(playerCache)
-                .setUpstreamDataSourceFactory(provideHttpDataSourceFactory(context, proxy)),
+                .setUpstreamDataSourceFactory(provideHttpDataSourceFactory(context, proxy))
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_FOR_UNSET_LENGTH_REQUESTS),
         ).setCacheWriteDataSinkFactory(null)
-        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR or CacheDataSource.FLAG_IGNORE_CACHE_FOR_UNSET_LENGTH_REQUESTS)
 
 /**
  * The one OkHttp client under every player source: behind the user's proxy, with header logging.
