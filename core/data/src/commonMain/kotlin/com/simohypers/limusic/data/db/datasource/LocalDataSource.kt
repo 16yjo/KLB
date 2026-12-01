@@ -203,7 +203,9 @@ internal class LocalDataSource(
                 )
             }
             val artistName = song.artistName
-            if (!artistName.isNullOrEmpty()) {
+            // A blank name (a response without its author) must not overwrite the stored artist,
+            // while a real one still repairs a row stored blank.
+            if (artistName != null && artistName.any { it.isNotBlank() }) {
                 databaseDao.refreshArtistsKeepingLinks(
                     videoId = song.videoId,
                     artistName = artistName,
