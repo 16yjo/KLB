@@ -114,6 +114,7 @@ class LibraryViewModel(
     val songs: StateFlow<LocalResource<List<Track>>> get() = _songs.asStateFlow()
     private var songsContinuation: String? = null
     private var songsLoadingMore = false
+    private var songsWalking = false
 
     private val _favoritePodcasts: MutableStateFlow<LocalResource<List<PlaylistType>>> =
         MutableStateFlow(LocalResource.Loading())
@@ -341,17 +342,49 @@ class LibraryViewModel(
 
     /** The next page of Library ▸ Songs, when the list is scrolled to its end. */
     fun getMoreSongs() {
-        val token = songsContinuation ?: return
-        if (songsLoadingMore) return
-        songsLoadingMore = true
+        viewModelScope.launch { nextSongsPage() }
+    }
+
+    /**
+     * Every page of Library ▸ Songs, for Library search: it can only match the songs that have
+     * arrived, and a filtered list never reaches the end that would fetch the rest (desktop's walk).
+     */
+    fun loadAllSongs() {
+        if (songsWalking) return
+        songsWalking = true
         viewModelScope.launch {
-            val page = songRepository.getLibrarySongs(token)
-            if (page != null) {
-                songsContinuation = page.second
-                // Keyed by videoId on screen, so a song two pages both carry must not show twice.
-                _songs.value = LocalResource.Success((_songs.value.data.orEmpty() + page.first).distinctBy { it.videoId })
-            }
-            songsLoadingMore = false
+            // The first page carries the first token.
+            songs.first { it !is LocalResource.Loading }
+            while (nextSongsPage()) {}
+            songsWalking = false
+        }
+    }
+
+    /** Adds the next page; false at the end, on a failure, or while a page is already on its way. */
+    private suspend fun nextSongsPage(): Boolean {
+        val token = songsContinuation ?: return false
+        if (songsLoadingMore) return false
+        songsLoadingMore = true
+        val page = songRepository.getLibrarySongs(token)
+        if (page != null) {
+            songsContinuation = page.second
+            // Keyed by videoId on screen, so a song two pages both carry must not show twice.
+            _songs.value = LocalResource.Success((_songs.value.data.orEmpty() + page.first).distinctBy { it.videoId })
+        }
+        songsLoadingMore = false
+        return page != null
+    }
+
+    /** What Library search reads that the Library tab under it hasn't loaded yet. */
+    fun loadAllLibraryData() {
+        if (_songs.value.data == null) getSongs()
+        if (_albums.value.data == null) getAlbums()
+        if (_subscriptions.value.data == null) getArtists()
+        if (_yourLocalPlaylist.value.data == null) getLocalPlaylist()
+        getSavedPlaylists()
+        if (_favoritePodcasts.value.data == null) getFavoritePodcasts()
+        viewModelScope.launch {
+            if (signedIn() && _youTubePlaylist.value.data == null) getYouTubePlaylist()
         }
     }
 

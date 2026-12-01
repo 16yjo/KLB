@@ -155,7 +155,7 @@ fun LibraryArtistsTab(
     }
 }
 
-private fun ArtistType.channelId() =
+internal fun ArtistType.channelId() =
     when (this) {
         is ArtistEntity -> channelId
         is ArtistsResult -> browseId

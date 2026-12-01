@@ -53,8 +53,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.simohypers.limusic.common.LibraryChipType
 import com.simohypers.limusic.domain.data.entities.LocalPlaylistEntity
+import com.simohypers.limusic.domain.data.entities.PlaylistEntity
 import com.simohypers.limusic.domain.data.entities.SongEntity
 import com.simohypers.limusic.domain.utils.toTrack
+import com.simohypers.limusic.domain.data.model.searchResult.playlists.PlaylistsResult
 import com.simohypers.limusic.domain.data.type.PlaylistType
 import com.simohypers.limusic.domain.utils.LocalResource
 import com.simohypers.limusic.domain.utils.withoutYouTubeTwins
@@ -92,10 +94,12 @@ import com.simohypers.limusic.ui.icon.Album
 import com.simohypers.limusic.ui.icon.PeopleAlt
 import com.simohypers.limusic.ui.icon.LibraryMusic
 import com.simohypers.limusic.ui.icon.LimusicIcons
+import com.simohypers.limusic.ui.icon.Search
 import com.simohypers.limusic.ui.icon.Sync
 import com.simohypers.limusic.ui.navigation.destination.home.ListenTogetherDestination
 import com.simohypers.limusic.ui.navigation.destination.home.NotificationDestination
 import com.simohypers.limusic.ui.navigation.destination.home.RecentlySongsDestination
+import com.simohypers.limusic.ui.navigation.destination.library.LibrarySearchDestination
 import com.simohypers.limusic.viewModel.LibraryViewModel
 import com.simohypers.limusic.viewModel.SharedViewModel
 import dev.chrisbanes.haze.HazeInput
@@ -189,17 +193,9 @@ fun LibraryScreen(
     }
 
     val createdPlaylists by sharedViewModel.createdPlaylists.collectAsStateWithLifecycle()
-    // Local first, then the account's: the shelf on All and the Playlists grid show both. A local
-    // playlist synced back when Sync kept two copies shows once, as its YouTube one, and one just
-    // made on YouTube shows until YouTube's own list catches up. Saved playlists the account's
-    // list doesn't carry (saved signed out, waiting for Sync) sit in front of it, as on desktop.
     val allPlaylists: List<PlaylistType> =
         remember(yourLocalPlaylist, youTubePlaylist, createdPlaylists, savedPlaylists, loggedIn) {
-            val youTube = if (loggedIn) youTubePlaylist.data.orEmpty() else emptyList()
-            val listed = youTube.mapTo(HashSet()) { it.browseId.removePrefix("VL") }
-            val created = if (loggedIn) createdPlaylists.filter { it.browseId.removePrefix("VL") !in listed } else emptyList()
-            val saved = savedPlaylists.filter { it.id.removePrefix("VL") !in listed }
-            yourLocalPlaylist.data.orEmpty().withoutYouTubeTwins(youTube) + created + saved + youTube
+            libraryPlaylists(loggedIn, yourLocalPlaylist.data.orEmpty(), youTubePlaylist.data.orEmpty(), createdPlaylists, savedPlaylists)
         }
     val playlistsLoading = yourLocalPlaylist is LocalResource.Loading || (loggedIn && youTubePlaylist is LocalResource.Loading)
     val loadPlaylists = { force: Boolean ->
@@ -475,6 +471,9 @@ fun LibraryScreen(
                     }
                 }
             }
+            RippleIconButton(imageVector = LimusicIcons.Search, tint = MaterialTheme.colorScheme.onBackground) {
+                navController.navigate(LibrarySearchDestination(initialFilter = currentFilter.toStringValue()))
+            }
             RippleIconButton(imageVector = LimusicIcons.Add, tint = MaterialTheme.colorScheme.onBackground) {
                 showAddSheet = true
             }
@@ -538,6 +537,26 @@ fun LibraryScreen(
  * 48dp icon buttons) + 16 = 822dp — so this must follow if that row changes.
  */
 private val YOUR_LIBRARY_MAX_WIDTH = 842.dp
+
+/**
+ * Local first, then the account's: the shelf on All, the Playlists grid and Library search show
+ * both. A local playlist synced back when Sync kept two copies shows once, as its YouTube one, and
+ * one just made on YouTube shows until YouTube's own list catches up. Saved playlists the
+ * account's list doesn't carry (saved signed out, waiting for Sync) sit in front of it, as on
+ * desktop.
+ */
+internal fun libraryPlaylists(
+    loggedIn: Boolean,
+    local: List<LocalPlaylistEntity>,
+    youTube: List<PlaylistsResult>,
+    created: List<PlaylistsResult>,
+    saved: List<PlaylistEntity>,
+): List<PlaylistType> {
+    val account = if (loggedIn) youTube else emptyList()
+    val listed = account.mapTo(HashSet()) { it.browseId.removePrefix("VL") }
+    val made = if (loggedIn) created.filter { it.browseId.removePrefix("VL") !in listed } else emptyList()
+    return local.withoutYouTubeTwins(account) + made + saved.filter { it.id.removePrefix("VL") !in listed } + account
+}
 
 /** The chip row, in the order it reads. */
 private val LibraryChips =
