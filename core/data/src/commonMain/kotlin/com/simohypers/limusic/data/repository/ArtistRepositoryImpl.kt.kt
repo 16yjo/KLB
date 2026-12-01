@@ -156,7 +156,7 @@ internal class ArtistRepositoryImpl(
                 youTube
                     .artist(channelId)
                     .onSuccess { result ->
-                        emit(Resource.Success<ArtistBrowse>(parseArtistData(result)))
+                        emit(Resource.Success(MusicMetadata.artist(parseArtistData(result))))
                     }.onFailure { e ->
                         Logger.d("Artist", "Error: ${e.message}")
                         emit(Resource.Error<ArtistBrowse>(e.message.toString()))

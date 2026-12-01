@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
 import kotlinx.datetime.LocalDateTime
 import org.koin.mp.KoinPlatform.getKoin
@@ -631,7 +632,7 @@ internal class SongRepositoryImpl(
     }
 
     override fun getRelatedData(videoId: String): Flow<Resource<Pair<List<Track>, String?>>> =
-        flow {
+        flow<Resource<Pair<List<Track>, String?>>> {
             runCatching {
                 youTube
                     .next(WatchEndpoint(videoId = videoId))
@@ -649,14 +650,30 @@ internal class SongRepositoryImpl(
                                 .toList()
                                 .preferAudioWhenRadioAudioOnly(isRadio = true),
                         )
-                        val nextContinuation = next.continuation
-                        emit(Resource.Success<Pair<List<Track>, String?>>(Pair(data.toListTrack().toList(), nextContinuation)))
+                        val tracks = data.toListTrack().ifEmpty { metadataRecommendations(videoId) }
+                        emit(Resource.Success(tracks to next.continuation))
                     }.onFailure { exception ->
                         Logger.w(TAG, "getRelatedData: $exception")
-                        emit(Resource.Error<Pair<List<Track>, String?>>(exception.message.toString()))
+                        val tracks = metadataRecommendations(videoId)
+                        emit(if (tracks.isEmpty()) Resource.Error(exception.message.toString()) else Resource.Success(tracks to null))
                     }
             }
         }.flowOn(Dispatchers.IO)
+
+    private suspend fun metadataRecommendations(videoId: String): List<Track> =
+        withTimeoutOrNull(10_000L) {
+            val seed = localDataSource.getSong(videoId) ?: return@withTimeoutOrNull emptyList()
+            val artist = seed.artistName?.firstOrNull()?.takeIf(String::isNotBlank) ?: return@withTimeoutOrNull emptyList()
+            val recommendations = MusicMetadata.recommendations(seed.title, artist, seed.albumName)
+            recommendations.mapNotNull { (title, name) ->
+                youTube.search("$title $name", YouTube.SearchFilter.FILTER_SONG)
+                    .getOrNull()?.items.orEmpty().filterIsInstance<SongItem>()
+                    .firstOrNull { item ->
+                        item.id != videoId && musicNamesMatch(item.title, title) &&
+                            item.artists.any { musicNamesMatch(it.name, name) }
+                    }?.toTrack()
+            }.distinctBy { it.videoId }
+        }.orEmpty()
 
     override fun getRadioFromEndpoint(endpoint: YouTubeWatchEndpoint): Flow<Resource<Pair<List<Track>, String?>>> =
         flow {
